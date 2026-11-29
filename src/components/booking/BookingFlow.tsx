@@ -175,8 +175,9 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
     const errors = submitErrors(state, props.mode === 'create' ? detailErrors(details) : {});
     setFieldErrors(errors);
     const first = firstInvalid(errors);
-    if (first || !state.date || !state.slot) {
-      say(first ? m.fields[errors[first] as BookingFieldError] : m.errors.generic, true);
+    // Cualquier error bloquea el envío, también uno con una clave fuera de FIELD_ORDER (sin campo al que ir).
+    if (Object.keys(errors).length > 0 || !state.date || !state.slot) {
+      say(failureText(m, 'generic', errors), true);
       if (first) focusField(first);
       return;
     }

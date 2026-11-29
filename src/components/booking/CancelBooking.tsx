@@ -18,6 +18,8 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
   const announce = useManageNotice();
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
+  // Cancelada: hasta que llega el refresco (que desmonta esto), no vuelve a salir «Cancelar reserva».
+  const [done, setDone] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>({ text: '', error: false });
   const busy = useRef(false);
   const noRef = useRef<HTMLButtonElement>(null);
@@ -30,6 +32,7 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
     try {
       const res = await cancelOnlineBooking({ slug, token });
       if (res.ok) {
+        setDone(true);
         setAsking(false);
         if (announce) announce(m.cancelledNotice);
         else setMessage({ text: m.cancelledNotice, error: false });
@@ -48,7 +51,7 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
   const busyProps = pending ? { 'aria-disabled': true as const } : {};
   return (
     <div className="flex flex-col gap-3">
-      {asking ? (
+      {done ? null : asking ? (
         <div role="group" aria-labelledby="cancel-question" className="flex flex-col gap-3 rounded-lg border-2 border-red-700 p-4">
           <p id="cancel-question" className="font-bold">
             {m.cancelQuestion}

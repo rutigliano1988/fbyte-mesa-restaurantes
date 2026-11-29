@@ -31,6 +31,11 @@ function offered(slot: OnlineSlot, groups: readonly SlotGroup[]): boolean {
   return groups.some((g) => g.slots.some((s) => s.startMs === slot.startMs && s.available));
 }
 
+/** ¿Es una de las alternativas vigentes (las del último «se acaba de ocupar»)? */
+function inAlternatives(slot: OnlineSlot, alternatives: readonly OnlineSlot[]): boolean {
+  return alternatives.some((s) => s.startMs === slot.startMs && s.available);
+}
+
 /** Al reservar, nada elegido; al modificar, lo de la reserva (la hora, si sigue ofreciéndose). */
 export function initialFlow(initial: FlowInitial | null): FlowState {
   if (!initial) return { party: 2, date: null, zoneId: null, slot: null, status: 'idle', groups: [], alternatives: [], seq: 0 };
@@ -56,12 +61,18 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
     }
     case 'loaded':
       if (action.seq !== state.seq) return state;
-      return { ...state, status: 'ready', groups: action.groups, slot: state.slot && offered(state.slot, action.groups) ? state.slot : null };
+      return {
+        ...state,
+        status: 'ready',
+        groups: action.groups,
+        slot: state.slot && (offered(state.slot, action.groups) || inAlternatives(state.slot, state.alternatives)) ? state.slot : null,
+      };
     case 'failed':
       if (action.seq !== state.seq) return state;
       return { ...state, status: 'error', groups: [], slot: null, alternatives: [] };
     case 'pick':
-      return { ...state, slot: action.slot, alternatives: [] };
+      // Las alternativas se quedan hasta el siguiente cambio: quitar su recuadro dejaría el foco en el body.
+      return { ...state, slot: action.slot };
     case 'taken':
       return { ...state, slot: null, status: 'loading', alternatives: action.alternatives, seq: action.seq };
   }
@@ -73,13 +84,14 @@ export function zoneFor(party: number, zoneId: string | null, maxOnlineParty: nu
 }
 
 /**
- * Errores antes de enviar: sin día, o sin una hora libre de la lista vigente (con las horas cargadas, no mientras
- * cargan ni tras un fallo), más los de los datos.
+ * Errores antes de enviar: sin día, o sin una hora que sea de las alternativas vigentes (aunque la lista del día aún
+ * cargue) o libre en la lista del día ya cargada (no mientras carga ni tras un fallo), más los de los datos.
  */
 export function submitErrors(state: FlowState, details: Partial<Record<string, BookingFieldError>>): Partial<Record<string, BookingFieldError>> {
   const out: Partial<Record<string, BookingFieldError>> = {};
   if (!state.date) out.date = 'pickDate';
-  const valid = state.status === 'ready' && state.slot !== null && (offered(state.slot, state.groups) || state.alternatives.some((s) => s.startMs === state.slot?.startMs));
+  const slot = state.slot;
+  const valid = slot !== null && (inAlternatives(slot, state.alternatives) || (state.status === 'ready' && offered(slot, state.groups)));
   if (!valid) out.startsAt = 'pickTime';
   return { ...out, ...details };
 }

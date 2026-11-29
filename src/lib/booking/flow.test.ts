@@ -57,13 +57,23 @@ describe('estado del flujo de reserva', () => {
     expect(s).toMatchObject({ slot: null, status: 'loading', alternatives: [slot(1)], seq: 2 });
     s = flowReducer(s, { type: 'loaded', seq: 2, groups: groups(slot(1), slot(3)) });
     expect(s.alternatives).toEqual([slot(1)]);
-    // Elegir quita la lista de alternativas; la hora sigue en la lista del día y se puede enviar.
+    // Elegir una alternativa no quita su lista (el foco sigue en el botón pulsado) y se puede enviar.
     s = flowReducer(s, { type: 'pick', slot: slot(1) });
-    expect(s).toMatchObject({ slot: slot(1), alternatives: [] });
+    expect(s).toMatchObject({ slot: slot(1), alternatives: [slot(1)] });
     expect(submitErrors(s, {})).toEqual({});
     // Cambiar algo después quita las alternativas.
     const again = flowReducer(s, { type: 'taken', seq: 3, alternatives: [slot(3)] });
     expect(flowReducer(again, { type: 'change', seq: 4, party: 3 }).alternatives).toEqual([]);
+  });
+
+  it('una alternativa elegida vale aunque la lista del día aún esté cargando; otra hora, no', () => {
+    const taken = flowReducer(ready(), { type: 'taken', seq: 2, alternatives: [slot(1), slot(3)] });
+    const picked = flowReducer(taken, { type: 'pick', slot: slot(3) });
+    expect(picked).toMatchObject({ status: 'loading', slot: slot(3), alternatives: [slot(1), slot(3)] });
+    expect(submitErrors(picked, {})).toEqual({});
+    expect(submitErrors(flowReducer(taken, { type: 'pick', slot: slot(2) }), {})).toEqual({ startsAt: 'pickTime' });
+    // Al llegar el día, sigue elegida si está en las alternativas o en la lista.
+    expect(flowReducer(picked, { type: 'loaded', seq: 2, groups: groups(slot(1)) }).slot).toEqual(slot(3));
   });
 
   it('no se envía una hora que no está en la lista vigente ni sin día', () => {
@@ -90,6 +100,13 @@ describe('avisos del flujo', () => {
     expect(failureText(m, 'generic', { privacy: 'privacyRequired', email: 'emailInvalid' })).toBe(m.fields.emailInvalid);
     expect(failureText(m, 'generic')).toBe(m.errors.generic);
     expect(failureText(m, 'slotTaken', {})).toBe(m.errors.slotTaken);
+  });
+
+  it('un error con una clave fuera del orden del formulario no tiene campo al que ir, pero sí texto (y bloquea el envío)', () => {
+    const errors = submitErrors(ready(), { marketing: 'privacyRequired' });
+    expect(Object.keys(errors)).toEqual(['marketing']);
+    expect(firstInvalid(errors)).toBeNull();
+    expect(failureText(m, 'generic', errors)).toBe(m.fields.privacyRequired);
   });
 
   it('modificar sin cambiar nada: misma fecha, hora, personas y zona', () => {
