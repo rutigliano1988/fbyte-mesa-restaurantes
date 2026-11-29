@@ -3,27 +3,36 @@ import { LOCALES } from '@/lib/i18n/locales';
 import { RESERVATION_STATUSES } from '@/lib/reservations/codes';
 import { BOOKING_ERRORS, BOOKING_FIELD_ERRORS, BOOKING_MESSAGES, getBookingMessages } from './index';
 
-/** Todos los textos de un objeto de mensajes (las funciones, con datos de ejemplo). */
-function texts(value: unknown, path = ''): [string, string][] {
+/**
+ * Todos los textos de un objeto de mensajes (las funciones, con datos de ejemplo). `ref` es el mismo
+ * objeto en castellano: de él sale el número de parámetros, que tiene que ser el mismo en cada idioma.
+ */
+function texts(value: unknown, ref: unknown, path = ''): [string, string][] {
   if (typeof value === 'string') return [[path, value]];
   if (typeof value === 'function') {
-    // Un valor centinela distinto por parámetro: cada uno tiene que aparecer en el texto.
     const fn = value as (...a: unknown[]) => unknown;
-    const sentinels = Array.from({ length: fn.length }, (_, i) => `__P${i}__`);
+    if (typeof ref !== 'function') throw new Error(`${path}: en castellano no es una función`);
+    if (fn.length !== ref.length) throw new Error(`${path}: ${fn.length} parámetros, en castellano ${ref.length}`);
+    // Un valor centinela distinto por parámetro: cada uno tiene que aparecer en el texto.
+    const sentinels = Array.from({ length: ref.length }, (_, i) => `__P${i}__`);
     const text = String(fn(...sentinels));
     for (const s of sentinels) if (!text.includes(s)) throw new Error(`${path}: falta ${s} en «${text}»`);
     return [[path, text]];
   }
-  if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => texts(v, path ? `${path}.${k}` : k));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([k, v]) =>
+      texts(v, (ref as Record<string, unknown> | undefined)?.[k], path ? `${path}.${k}` : k),
+    );
+  }
   return [];
 }
 
 describe('textos de la reserva online', () => {
   it('los seis idiomas, con las mismas claves y sin textos vacíos', () => {
     expect(Object.keys(BOOKING_MESSAGES).sort()).toEqual([...LOCALES].sort());
-    const keys = texts(BOOKING_MESSAGES.es).map(([k]) => k);
+    const keys = texts(BOOKING_MESSAGES.es, BOOKING_MESSAGES.es).map(([k]) => k);
     for (const locale of LOCALES) {
-      const all = texts(getBookingMessages(locale));
+      const all = texts(getBookingMessages(locale), BOOKING_MESSAGES.es);
       expect(all.map(([k]) => k), locale).toEqual(keys);
       for (const [key, text] of all) expect(text.trim(), `${locale}.${key}`).not.toBe('');
       const m = getBookingMessages(locale);

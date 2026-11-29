@@ -44,7 +44,7 @@ export const de: BookingMessages = {
   alternatives: 'Die nächsten freien Uhrzeiten',
   noAlternatives: 'Zu ähnlichen Uhrzeiten ist nichts mehr frei. Versuchen Sie einen anderen Tag.',
   errors: {
-    slotTaken: 'Diese Uhrzeit wurde gerade vergeben. Hier sind die nächstgelegenen.',
+    slotTaken: 'Diese Uhrzeit wurde gerade vergeben. Hier sind die nächsten freien Uhrzeiten.',
     unavailable: 'Diese Uhrzeit kann nicht mehr reserviert werden. Wählen Sie eine andere.',
     changeClosed: 'Die Reservierung kann online nicht mehr geändert oder storniert werden.',
     tooMany: 'Sie haben es zu oft versucht. Warten Sie ein paar Minuten und versuchen Sie es erneut.',
