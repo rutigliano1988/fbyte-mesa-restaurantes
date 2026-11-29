@@ -74,7 +74,8 @@ end $$;
 /**
  * El comensal cambia día, hora, personas o zona: solo en pendiente o confirmada, antes del límite (si no,
  * CHANGE_CLOSED) y con la reserva online activada (BOOKING_CLOSED). Se vuelve a asignar mesa como en el alta (o
- * solicitud sin mesa por encima del máximo online); con confirmación manual queda pendiente.
+ * solicitud sin mesa por encima del máximo online); con confirmación manual queda pendiente,
+ * salvo que no cambien ni la hora ni las personas: entonces conserva su estado (y, sin cambio de zona, no se toca nada).
  * Devuelve {"status", "table_ids"}.
  */
 create or replace function public.modify_public_reservation(
@@ -86,6 +87,9 @@ declare
   v_ends timestamptz;
   v_table uuid;
   v_status public.reservation_status;
+  v_same boolean;
+  v_cur_zone uuid;
+  v_cur_tables jsonb;
 begin
   perform set_config('mesa.actor', 'customer', true);
   v := public.reservation_by_token(p_slug, p_token_hash, true);
@@ -103,6 +107,23 @@ begin
      or (p_zone_id is not null and not exists (select 1 from public.zones z where z.id = p_zone_id and z.restaurant_id = v.restaurant_id)) then
     raise exception 'INVALID_INPUT' using errcode = '22023';
   end if;
+  -- Misma hora y mismas personas: la reserva conserva su estado (no vuelve a pendiente). Sin cambio de zona, no se toca
+  -- nada (ni mesa ni avisos) y se devuelve lo que ya tiene.
+  v_same := p_starts_at = v.starts_at and p_party = v.party_size;
+  if v_same then
+    select z.id into v_cur_zone
+      from public.reservation_tables rt
+      join public.tables t on t.id = rt.table_id and t.restaurant_id = rt.restaurant_id
+      join public.zones z on z.id = t.zone_id and z.restaurant_id = t.restaurant_id
+     where rt.reservation_id = v.id and rt.restaurant_id = v.restaurant_id
+     order by z.position, t.position, t.name collate "C"
+     limit 1;
+    if p_zone_id is null or v_cur_zone is null or p_zone_id = v_cur_zone then
+      select coalesce(jsonb_agg(rt.table_id order by rt.table_id), '[]'::jsonb) into v_cur_tables
+        from public.reservation_tables rt where rt.reservation_id = v.id and rt.restaurant_id = v.restaurant_id;
+      return jsonb_build_object('status', v.status, 'table_ids', v_cur_tables);
+    end if;
+  end if;
   if not public.is_bookable_slot(v.restaurant_id, p_starts_at) then
     raise exception 'SLOT_UNAVAILABLE' using errcode = 'P0001';
   end if;
@@ -113,9 +134,9 @@ begin
     if v_table is null then
       raise exception 'SLOT_TAKEN' using errcode = 'P0001';
     end if;
-    v_status := case when s.auto_confirm then 'confirmed' else 'pending' end;
+    v_status := case when v_same then v.status when s.auto_confirm then 'confirmed' else 'pending' end;
   else
-    v_status := 'pending';
+    v_status := case when v_same then v.status else 'pending' end;
   end if;
   begin
     -- Primero se sueltan las mesas: si no, el trigger las movería a la hora nueva y podrían chocar.

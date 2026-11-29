@@ -153,6 +153,48 @@ describe('modify_public_reservation', () => {
       expect((await c.query('select status from public.reservations where id = $1', [id])).rows[0].status).toBe('pending');
     }));
 
+  it('con confirmación manual, una reserva confirmada conserva su estado si solo cambia la zona o si no cambia nada', () =>
+    tx(async (c) => {
+      const { a, id, t, slot, terraza } = await setup(c);
+      const salon = await insertZone(c, a, 'Salón', 1);
+      const t3 = await insertTable(c, a, salon, { name: 'T3', min: 2, max: 4, position: 0 });
+      await c.query('update public.booking_settings set auto_confirm = false where restaurant_id = $1', [a]);
+      const before = await outboxKinds(c, id);
+      // (b) mismos datos: nada cambia, misma mesa y no se encola nada.
+      const same = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, slot.at, null])).rows[0].r);
+      expect(same).toEqual({ status: 'confirmed', table_ids: [t.T2] });
+      const sameZone = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, slot.at, terraza])).rows[0].r);
+      expect(sameZone).toEqual({ status: 'confirmed', table_ids: [t.T2] });
+      expect(await outboxKinds(c, id)).toEqual(before);
+      // (a) solo la zona: mesa de la zona nueva y sigue confirmada.
+      const moved = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, slot.at, salon])).rows[0].r);
+      expect(moved).toEqual({ status: 'confirmed', table_ids: [t3] });
+      expect((await c.query('select status from public.reservations where id = $1', [id])).rows[0].status).toBe('confirmed');
+      expect((await c.query('select table_id from public.reservation_tables where reservation_id = $1', [id])).rows).toEqual([{ table_id: t3 }]);
+      // (c) otra hora: pendiente.
+      const later = await localSlot(c, 4, 21 * 60);
+      const changed = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, later.at, null])).rows[0].r);
+      expect(changed.status).toBe('pending');
+    }));
+
+  it('cambiar solo la zona sin mesa libre en ella: SLOT_TAKEN y nada cambia; una solicitud de grupo sin mesa conserva su estado', () =>
+    tx(async (c) => {
+      const { a, id, t, slot } = await setup(c);
+      const salon = await insertZone(c, a, 'Salón', 1);
+      const t3 = await insertTable(c, a, salon, { name: 'T3', min: 2, max: 4, position: 0 });
+      await insertReservation(c, a, { startsAt: slot.at, tableIds: [t3] });
+      await asServiceRole(c);
+      await expectDbError(c, MODIFY, ['enlace', TOKEN, 3, slot.at, salon], /SLOT_TAKEN/);
+      await asSuperuser(c);
+      expect((await c.query('select table_id from public.reservation_tables where reservation_id = $1', [id])).rows).toEqual([{ table_id: t.T2 }]);
+      // Solicitud de grupo (sin mesa) confirmada a mano: mismos datos, sigue igual.
+      await c.query('update public.booking_settings set auto_confirm = false, max_online_party = 4 where restaurant_id = $1', [a]);
+      await c.query('delete from public.reservation_tables where reservation_id = $1', [id]);
+      await c.query('update public.reservations set party_size = 9 where id = $1', [id]);
+      const group = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 9, slot.at, salon])).rows[0].r);
+      expect(group).toEqual({ status: 'confirmed', table_ids: [] });
+    }));
+
   it('sin mesa online libre: SLOT_TAKEN y la reserva se queda como estaba', () =>
     tx(async (c) => {
       const { a, id, t, slot } = await setup(c);
@@ -164,6 +206,24 @@ describe('modify_public_reservation', () => {
       const { rows } = await c.query('select starts_at from public.reservations where id = $1', [id]);
       expect(rows[0].starts_at.toISOString()).toBe(slot.at);
       expect((await c.query('select table_id from public.reservation_tables where reservation_id = $1', [id])).rows).toEqual([{ table_id: t.T2 }]);
+    }));
+
+  it('una zona de otro restaurante: INVALID_INPUT', () =>
+    tx(async (c) => {
+      const { other, slot } = await setup(c);
+      const foreign = await insertZone(c, other, 'Ajena', 0);
+      await asServiceRole(c);
+      await expectDbError(c, MODIFY, ['enlace', TOKEN, 3, slot.at, foreign], /INVALID_INPUT/);
+    }));
+
+  it('restaurante no activo: ver da null y modificar y cancelar, NOT_FOUND', () =>
+    tx(async (c) => {
+      const { a, slot } = await setup(c);
+      await c.query("update public.restaurants set status = 'disabled' where id = $1", [a]);
+      await asServiceRole(c);
+      expect((await c.query(GET, ['enlace', TOKEN])).rows[0].r).toBeNull();
+      await expectDbError(c, MODIFY, ['enlace', TOKEN, 3, slot.at, null], /NOT_FOUND/);
+      await expectDbError(c, CANCEL, ['enlace', TOKEN], /NOT_FOUND/);
     }));
 
   it('fuera de plazo, cerrada, sin reserva online, hora que no se ofrece o token de otro restaurante', () =>
@@ -198,12 +258,21 @@ describe('cancel_public_reservation', () => {
       expect((await c.query('select count(*)::int as n from public.reservation_tables where reservation_id = $1 and active', [id])).rows[0].n).toBe(0);
     }));
 
-  it('fuera de plazo o ya cancelada: CHANGE_CLOSED; con la reserva online apagada se puede cancelar igual', () =>
+  it('ya cancelada: CHANGE_CLOSED; con el token de otro restaurante: NOT_FOUND', () =>
     tx(async (c) => {
       await setup(c, { status: 'cancelled_restaurant' });
       await asServiceRole(c);
       await expectDbError(c, CANCEL, ['enlace', TOKEN], /CHANGE_CLOSED/);
       await expectDbError(c, CANCEL, ['otro', TOKEN], /NOT_FOUND/);
+    }));
+
+  it('fuera de plazo: CHANGE_CLOSED y la reserva no cambia', () =>
+    tx(async (c) => {
+      const { id } = await setup(c, { startsAt: new Date(Date.now() + 3_600_000).toISOString() });
+      await asServiceRole(c);
+      await expectDbError(c, CANCEL, ['enlace', TOKEN], /CHANGE_CLOSED/);
+      await asSuperuser(c);
+      expect((await c.query('select status from public.reservations where id = $1', [id])).rows[0].status).toBe('confirmed');
     }));
 
   it('con la reserva online apagada se puede cancelar', () =>
@@ -300,5 +369,16 @@ describe('funciones del panel (versiones del 4B)', () => {
       await c.query(UPDATE, [a, contactOnly, slot.at, [], true, fakeTokenHash(602)]);
       await asSuperuser(c);
       expect(await outboxKinds(c, contactOnly)).toEqual(['customer_confirmed']);
+    }));
+
+  it('desactivar los avisos (false): apaga notify_customer y no encola nada', () =>
+    tx(async (c) => {
+      const { a, staff, slot, id } = await staffSetup(c);
+      const before = await outboxKinds(c, id);
+      await as(c, staff);
+      await c.query('select public.update_panel_reservation($1, $2, $3, 90, 3, $4, true, null, null, false, null)', [a, id, slot.at, []]);
+      await asSuperuser(c);
+      expect((await c.query('select notify_customer from public.reservations where id = $1', [id])).rows[0].notify_customer).toBe(false);
+      expect(await outboxKinds(c, id)).toEqual(before);
     }));
 });
