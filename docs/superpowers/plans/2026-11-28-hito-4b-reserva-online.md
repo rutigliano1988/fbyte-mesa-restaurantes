@@ -7879,7 +7879,7 @@ function db(result: { data: unknown; error: { message: string } | null }, limitO
 
 beforeEach(() => {
   vi.stubEnv('MANAGE_TOKEN_SECRET', SECRET);
-  vi.stubEnv('VERCEL_ENV', 'preview');
+  vi.stubEnv('VERCEL_ENV', undefined); // local: claves de prueba de Turnstile (en preview ya no valen, decisión 18)
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
   vi.stubEnv('TURNSTILE_SECRET_KEY', '');
   rpc.mockReset();
