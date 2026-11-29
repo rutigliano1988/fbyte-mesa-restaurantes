@@ -16,12 +16,17 @@ export type IcsEvent = {
 export function escapeIcsText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\;')
+    .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
     .replace(/\r\n|\r|\n/g, '\\n');
 }
 
 const encoder = new TextEncoder();
+
+/** Quita caracteres de control (también CR y LF): no pueden colar líneas nuevas en el archivo. */
+function stripControl(value: string): string {
+  return value.replace(/\p{Cc}/gu, '');
+}
 
 /** Líneas de como mucho 75 octetos (UTF-8); las siguientes empiezan por un espacio. No parte un carácter. */
 export function foldIcsLine(line: string): string {
@@ -61,7 +66,7 @@ export function buildIcs(e: IcsEvent): string {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${e.uid}@mesa`,
+    `UID:${stripControl(e.uid)}@mesa`,
     `DTSTAMP:${icsDate(e.nowMs)}`,
     `DTSTART:${icsDate(e.startMs)}`,
     `DTEND:${icsDate(e.endMs)}`,
@@ -69,7 +74,7 @@ export function buildIcs(e: IcsEvent): string {
     `SUMMARY:${escapeIcsText(e.summary)}`,
     ...(e.location ? [`LOCATION:${escapeIcsText(e.location)}`] : []),
     ...(e.description ? [`DESCRIPTION:${escapeIcsText(e.description)}`] : []),
-    ...(e.url ? [`URL:${e.url}`] : []),
+    ...(e.url ? [`URL:${stripControl(e.url)}`] : []),
     'END:VEVENT',
     'END:VCALENDAR',
   ];

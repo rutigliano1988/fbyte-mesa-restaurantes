@@ -10,7 +10,12 @@ describe('remitente de los emails de reservas', () => {
   it('sin comillas, ángulos, barras ni caracteres de control; con comas y acentos', () => {
     expect(senderName('Casa "Paco" <bar>\\')).toBe('Casa Paco bar vía Mesa');
     expect(senderName('Bar\r\nBcc: x@y.com')).toBe('Bar Bcc: x@y.com vía Mesa');
-    expect(senderName('L’Àpat, «el bo»​')).toBe('L’Àpat, el bo vía Mesa');
+    expect(senderName('L’Àpat, «el bo»\u200b')).toBe('L’Àpat, el bo vía Mesa');
+  });
+
+  it('fromHeader también sanea el nombre y se recorta por puntos de código', () => {
+    expect(fromHeader('A"B\\C', 'x@y.com')).toBe('"ABC" <x@y.com>');
+    expect(senderName('😀'.repeat(70))).toBe(`${'😀'.repeat(60)} vía Mesa`);
   });
 
   it('nombres larguísimos se recortan; vacío, solo el producto', () => {

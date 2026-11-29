@@ -26,7 +26,7 @@ describe('.ics', () => {
     expect(lines).toContain('DTSTAMP:20300601T080000Z');
     expect(lines).toContain('SEQUENCE:3');
     expect(lines).toContain('SUMMARY:Reserva en La Taberna\\, de Pepe');
-    expect(lines).toContain('LOCATION:Calle Mayor 1\; 28013 Madrid');
+    expect(lines).toContain('LOCATION:Calle Mayor 1\\; 28013 Madrid');
     expect(ics).toContain('DESCRIPTION:Mesa para 2\\nGestionar: https://mesa.test/x');
     expect(lines.at(-2)).toBe('END:VCALENDAR');
   });
@@ -37,7 +37,22 @@ describe('.ics', () => {
   });
 
   it('escapa barras, puntos y coma, comas y saltos de línea', () => {
-    expect(escapeIcsText('a\\b;c,d\r\ne\nf')).toBe('a\\\\b\;c\\,d\\ne\\nf');
+    expect(escapeIcsText('a\\b;c,d\r\ne\nf')).toBe('a\\\\b\\;c\\,d\\ne\\nf');
+  });
+
+  it('escapa el punto y coma con dos caracteres y limpia controles de uid y url', () => {
+    expect(escapeIcsText(';')).toHaveLength(2);
+    const ics = buildIcs({ ...event, uid: 'a\r\nb', url: 'https://x.test/\r\nBEGIN:VEVENT' });
+    expect(ics).toContain('UID:ab@mesa\r\n');
+    expect(ics).toContain('URL:https://x.test/BEGIN:VEVENT\r\n');
+  });
+
+  it('pliega con emojis de 4 octetos en el límite sin partirlos', () => {
+    const line = `SUMMARY:${'😀'.repeat(40)}`;
+    const parts = foldIcsLine(line).split('\r\n');
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(new TextEncoder().encode(p).length).toBeLessThanOrEqual(75);
+    expect(parts.map((p, i) => (i === 0 ? p : p.slice(1))).join('')).toBe(line);
   });
 
   it('pliega a 75 octetos sin partir caracteres de varios bytes', () => {
