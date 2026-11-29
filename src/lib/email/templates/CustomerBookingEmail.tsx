@@ -68,7 +68,7 @@ export function CustomerBookingEmail({ kind, locale, restaurant, reservation, ma
       <Body style={{ backgroundColor: '#F5F5F5', color: '#171717', fontFamily: 'Arial, Helvetica, sans-serif' }}>
         <Container style={{ maxWidth: 560, margin: '0 auto', padding: '24px', backgroundColor: '#FFFFFF' }}>
           <Section style={{ borderTop: `6px solid ${theme.accent}`, paddingTop: 16 }}>
-            {restaurant.logoUrl && <Img src={restaurant.logoUrl} alt={pub.logoAlt(restaurant.name)} height={64} style={{ height: 64, width: 'auto', maxWidth: 200 }} />}
+            {restaurant.logoUrl && <Img src={restaurant.logoUrl} alt={pub.logoAlt(restaurant.name)} height={64} style={{ height: 64, width: 'auto', maxWidth: '100%' }} />}
             <Text style={{ fontSize: 18, fontWeight: 700, margin: '8px 0 0' }}>{restaurant.name}</Text>
           </Section>
           <Heading as="h1" style={{ fontSize: 26, lineHeight: '32px', margin: '20px 0 12px', color: theme.accentText }}>
