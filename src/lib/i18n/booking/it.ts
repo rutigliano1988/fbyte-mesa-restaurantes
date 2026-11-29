@@ -92,6 +92,7 @@ export const it: BookingMessages = {
   detailZone: 'Zona',
   detailNotes: 'Note',
   changeUntil: (date, time) => `Puoi modificarla o annullarla fino a ${date} ${isOneOClock(time) ? 'all’' : 'alle '}${time}.`,
+  noChangeHours: (date, time) => `Non ci sono più orari per modificarla online. Puoi annullarla fino a ${date} ${isOneOClock(time) ? 'all’' : 'alle '}${time}, oppure chiamare il ristorante.`,
   modifyTitle: 'Modifica la prenotazione',
   saveChanges: 'Salva le modifiche',
   cancelBooking: 'Annulla la prenotazione',

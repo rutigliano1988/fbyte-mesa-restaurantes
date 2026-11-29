@@ -91,6 +91,7 @@ export const de: BookingMessages = {
   detailZone: 'Bereich',
   detailNotes: 'Anmerkungen',
   changeUntil: (date, time) => `Sie können die Reservierung bis ${date} um ${time} Uhr ändern oder stornieren.`,
+  noChangeHours: (date, time) => `Online sind keine Zeiten mehr zum Ändern frei. Sie können die Reservierung bis ${date} um ${time} Uhr stornieren oder das Restaurant anrufen.`,
   modifyTitle: 'Reservierung ändern',
   saveChanges: 'Änderungen speichern',
   cancelBooking: 'Reservierung stornieren',

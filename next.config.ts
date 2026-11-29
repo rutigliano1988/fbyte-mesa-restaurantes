@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "4mb",
     },
   },
+  // El enlace del comensal es secreto: ni una web enlazada ni un script reciben el Referer.
+  async headers() {
+    return [{ source: "/:slug/reserva/:token", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

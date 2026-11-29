@@ -92,6 +92,7 @@ export const ca: BookingMessages = {
   detailZone: 'Zona',
   detailNotes: 'Notes',
   changeUntil: (date, time) => `La pots canviar o cancel·lar fins ${date} ${isOneOClock(time) ? 'a la' : 'a les'} ${time}.`,
+  noChangeHours: (date, time) => `Ja no queden hores per canviar-la en línia. La pots cancel·lar fins ${date} ${isOneOClock(time) ? 'a la' : 'a les'} ${time}, o trucar al restaurant.`,
   modifyTitle: 'Modificar la reserva',
   saveChanges: 'Desar els canvis',
   cancelBooking: 'Cancel·lar la reserva',

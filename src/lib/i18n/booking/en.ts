@@ -91,6 +91,7 @@ export const en: BookingMessages = {
   detailZone: 'Area',
   detailNotes: 'Notes',
   changeUntil: (date, time) => `You can change or cancel this booking until ${date} at ${time}.`,
+  noChangeHours: (date, time) => `There are no times left to change this booking online. You can cancel it until ${date} at ${time}, or call the restaurant.`,
   modifyTitle: 'Change your booking',
   saveChanges: 'Save changes',
   cancelBooking: 'Cancel booking',

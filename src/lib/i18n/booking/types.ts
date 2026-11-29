@@ -93,6 +93,8 @@ export type BookingMessages = {
   detailZone: string;
   detailNotes: string;
   changeUntil: (date: string, time: string) => string;
+  /** Reserva aún modificable, pero sin horas online (o con la reserva online desactivada): cancelar o llamar. */
+  noChangeHours: (date: string, time: string) => string;
   modifyTitle: string;
   saveChanges: string;
   cancelBooking: string;
