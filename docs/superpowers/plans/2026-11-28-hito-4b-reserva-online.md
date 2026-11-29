@@ -26,7 +26,7 @@
 - Toda página nueva bajo `src/app/panel/[restaurantId]/` llama a `requirePanelAccess(restaurantId, permiso)` (este hito no crea páginas nuevas del panel; las que cambian ya lo hacen). Las acciones del panel pasan por `runPanelAction()`; mesas y ajustes de reserva invalidan también la mini-web (el botón «Reservar» depende de ellos).
 - Next.js 16 no es el que conoces: antes de usar una API, lee su guía en `node_modules/next/dist/docs/` (cada tarea dice cuál: `after`, route handlers y su configuración, `next/script`, `generateMetadata` con `robots` y `referrer`). `params` y `searchParams` son promesas; `redirect`, `notFound` y `permanentRedirect` lanzan; `Date.now()` no se llama dentro de un componente (regla `react-hooks/purity`: los módulos puros reciben `nowMs` con valor por defecto). Un `route.ts` solo exporta métodos HTTP y configuración.
 - Secretos nuevos leídos **al usarlos** (`manageTokenSecret()`, `cronSecret()`, `turnstileKeys()`, `reservationsFromAddress()`): `pnpm build` no necesita ninguna variable nueva: `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`. Claves de prueba oficiales de Turnstile en desarrollo y pruebas: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (siempre aprueba) y `2x0000000000000000000000000000000AA` (siempre falla); en producción sin claves, el alta online se rechaza.
-- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **872** (593 unitarias en 86 archivos + 279 de BD en 17 archivos).
+- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **876** (593 unitarias en 86 archivos + 283 de BD en 18 archivos).
 - No hay claves reales de Supabase en el contenedor: **sin e2e**; al final hay una lista de comprobación manual para el usuario. Aplicar migraciones, crear el widget de Turnstile, los secretos (Vercel y Vault) y desplegar lo hace el controlador después, con confirmación del usuario (**primero las migraciones, luego el código**).
 - Fuera del Hito 4B (no se construye): pantalla de clientes, estadísticas, anonimización automática y el resto de textos legales (Hito 5); WhatsApp, lista de espera, señales o depósitos y reseñas (fase 2); pruebas e2e automáticas.
 - Commits pequeños, uno por paso de «Commit». Mensajes en castellano.
@@ -2497,11 +2497,12 @@ git commit -m "BD: enlace del comensal (ver, modificar y cancelar) y funciones d
 **Files:**
 - Create: `supabase/migrations/20261128000400_emails_tareas.sql`
 - Create (prueba): `tests/db/booking-jobs.test.ts`
+- Create (prueba): `tests/db/booking-outbox-concurrency.test.ts`
 
 **Interfaces:**
 - Consumes: Tareas 1–3 (`email_outbox`, `rate_limits`, `booking_settings_of`, el trigger de encolado); del 4A, el trigger `update_customer_counters` (cuenta la visita al pasar a `completed`).
 - Produces:
-  - Solo `service_role`: `public.claim_outbox(p_limit integer) → setof public.email_outbox` (marca `sending`, gasta un intento y deja `next_attempt_at = now() + 10 min` como plazo; recupera los que se quedaron enviando; con 3 intentos, `failed`), `public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text) → void` (+15 min, +1 h, `failed`), `public.skip_outbox(p_id uuid, p_reason text) → void` y `public.outbox_email_data(p_id uuid) → jsonb {kind, to, skip, reservation{…, manage_token_hash, contact_email, contact_phone}, customer, restaurant{…, notification_email}, zone_name, cancel_limit_hours}` (destinatario del comensal y contacto: `coalesce(contacto de la reserva, ficha)`) (motivos de `skip`: `RESTAURANT_NOT_ACTIVE`, `NO_RECIPIENT`, `NOT_CONFIRMED`).
+  - Solo `service_role`: `public.claim_outbox(p_limit integer) → setof public.email_outbox` (marca `sending`, gasta un intento y deja `next_attempt_at = now() + 10 min` como plazo; recupera los que se quedaron enviando; con 3 intentos, `failed`), `public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text, p_attempts smallint) → void` (+15 min, +1 h, `failed`) y `public.skip_outbox(p_id uuid, p_reason text, p_attempts smallint) → void` (ambas cierran solo su reclamo: `p_attempts` es el `attempts` que devolvió `claim_outbox`; con otro valor no hacen nada) y `public.outbox_email_data(p_id uuid) → jsonb {kind, to, skip, reservation{…, manage_token_hash, contact_email, contact_phone}, customer, restaurant{…, notification_email}, zone_name, cancel_limit_hours}` (destinatario del comensal y contacto: `coalesce(contacto de la reserva, ficha)`) (motivos de `skip`: `RESTAURANT_NOT_ACTIVE`, `NO_RECIPIENT`, `NOT_CONFIRMED`).
   - Panel (authenticated): `public.retry_outbox(p_restaurant_id uuid, p_id uuid) → void` (`FORBIDDEN`, `NOT_RETRYABLE`).
   - `public.run_hourly_jobs() → jsonb {reminders, completed, purged, called}` (nadie salvo su dueño; la ejecuta pg_cron) y el job `mesa-hourly` (`7 * * * *`) solo si hay `pg_cron` y `pg_net`.
 
@@ -2565,8 +2566,10 @@ async function service<T>(c: pg.PoolClient, sql: string, params: unknown[] = [])
 }
 
 const claim = (c: pg.PoolClient, limit = 10) => service<{ id: string; attempts: number }>(c, 'select * from public.claim_outbox($1)', [limit]);
-const finish = (c: pg.PoolClient, id: string, ok: boolean, provider: string | null, error: string | null) =>
-  service(c, 'select public.finish_outbox($1, $2, $3, $4)', [id, ok, provider, error]);
+const finish = (c: pg.PoolClient, id: string, ok: boolean, provider: string | null, error: string | null, attempts = 1) =>
+  service(c, 'select public.finish_outbox($1, $2, $3, $4, $5::smallint)', [id, ok, provider, error, attempts]);
+const skip = (c: pg.PoolClient, id: string, reason: string, attempts = 1) =>
+  service(c, 'select public.skip_outbox($1, $2, $3::smallint)', [id, reason, attempts]);
 const minutesFromNow = (d: Date) => Math.round((d.getTime() - Date.now()) / 60_000);
 
 describe('privilegios', () => {
@@ -2574,8 +2577,8 @@ describe('privilegios', () => {
     tx(async (c) => {
       const expectations: [string, Record<string, boolean>][] = [
         ['public.claim_outbox(integer)', { anon: false, authenticated: false, service_role: true }],
-        ['public.finish_outbox(uuid, boolean, text, text)', { anon: false, authenticated: false, service_role: true }],
-        ['public.skip_outbox(uuid, text)', { anon: false, authenticated: false, service_role: true }],
+        ['public.finish_outbox(uuid, boolean, text, text, smallint)', { anon: false, authenticated: false, service_role: true }],
+        ['public.skip_outbox(uuid, text, smallint)', { anon: false, authenticated: false, service_role: true }],
         ['public.outbox_email_data(uuid)', { anon: false, authenticated: false, service_role: true }],
         ['public.retry_outbox(uuid, uuid)', { anon: false, authenticated: true, service_role: false }],
         ['public.run_hourly_jobs()', { anon: false, authenticated: false, service_role: false }],
@@ -2622,12 +2625,12 @@ describe('claim_outbox y finish_outbox', () => {
       expect(r).toMatchObject({ status: 'pending', attempts: 1, last_error: 'validation_error' });
       expect(minutesFromNow(r.next_attempt_at)).toBe(15);
       await again();
-      await finish(c, outboxId, false, null, null);
+      await finish(c, outboxId, false, null, null, 2);
       r = await row(c, outboxId);
       expect(r).toMatchObject({ status: 'pending', attempts: 2, last_error: 'SEND_FAILED' });
       expect(minutesFromNow(r.next_attempt_at)).toBe(60);
       await again();
-      await finish(c, outboxId, false, null, 'NETWORK');
+      await finish(c, outboxId, false, null, 'NETWORK', 3);
       expect(await row(c, outboxId)).toMatchObject({ status: 'failed', attempts: 3, last_error: 'NETWORK' });
       expect(await claim(c)).toEqual([]);
     }));
@@ -2656,10 +2659,26 @@ describe('claim_outbox y finish_outbox', () => {
       expect(await claim(c, 1)).toHaveLength(1);
       expect(await claim(c, 1)).toHaveLength(1);
       expect(await outboxKinds(c, second)).toEqual(['customer_confirmed']);
-      await service(c, 'select public.skip_outbox($1, $2)', [outboxId, 'NOT_CONFIRMED']);
+      await skip(c, outboxId, 'NOT_CONFIRMED');
       expect(await row(c, outboxId)).toMatchObject({ status: 'skipped', last_error: 'NOT_CONFIRMED' });
       await finish(c, outboxId, true, 'em_x', null);
       expect((await row(c, outboxId)).status).toBe('skipped');
+    }));
+});
+
+describe('finish_outbox y skip_outbox cierran su propio reclamo', () => {
+  it('un resultado con un intento antiguo (la fila se reclamó otra vez) no hace nada', () =>
+    tx(async (c) => {
+      const { outboxId } = await setup(c);
+      await claim(c);
+      await c.query("update public.email_outbox set next_attempt_at = now() - interval '1 minute' where id = $1", [outboxId]);
+      expect((await claim(c)).map((r) => [r.id, r.attempts])).toEqual([[outboxId, 2]]);
+      // El primer envío (reclamo 1) termina tarde: ni cierra ni descarta la fila que ahora lleva el reclamo 2.
+      await finish(c, outboxId, true, 'em_viejo', null, 1);
+      await skip(c, outboxId, 'NOT_CONFIRMED', 1);
+      expect(await row(c, outboxId)).toMatchObject({ status: 'sending', attempts: 2, provider_id: null, last_error: null });
+      await finish(c, outboxId, true, 'em_nuevo', null, 2);
+      expect(await row(c, outboxId)).toMatchObject({ status: 'sent', provider_id: 'em_nuevo' });
     }));
 });
 
@@ -2791,6 +2810,25 @@ describe('run_hourly_jobs', () => {
       expect(await run(c)).toMatchObject({ reminders: 0 });
     }));
 
+  it('no recuerda a quien tiene la ficha anonimizada, pero sí a quien no tiene ficha y dejó email de contacto', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const gone = await reservationAt(c, a, 1, 24, { contactEmail: 'c1.reserva@example.com' });
+      const noCustomer = await insertReservation(c, a, {
+        startsAt: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+        source: 'walk_in', // la única que puede no tener ficha
+        customerId: null,
+        notifyCustomer: true,
+        tokenHash: fakeTokenHash(150),
+        contactEmail: 'sin.ficha@example.com',
+      });
+      await c.query("update public.reservations set created_at = now() - interval '48 hours' where id = $1", [noCustomer]);
+      await c.query('update public.customers set anonymized_at = now() where id = $1', [gone.customerId]);
+      expect(await run(c)).toMatchObject({ reminders: 1 });
+      expect(await outboxKinds(c, gone.id)).not.toContain('customer_reminder');
+      expect(await outboxKinds(c, noCustomer)).toContain('customer_reminder');
+    }));
+
   it('cierra las «en mesa» 2 h después de acabar (actor del sistema: sin emails) y cuenta la visita', () =>
     tx(async (c) => {
       const { a } = await setup(c);
@@ -2834,6 +2872,24 @@ describe('run_hourly_jobs', () => {
       ]);
     }));
 
+  it('si el aviso a la app falla, los recordatorios, los cierres y la limpieza se quedan hechos y devuelve called: false', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const reminder = await reservationAt(c, a, 1, 24);
+      const seated = await reservationAt(c, a, 2, -5, { status: 'seated' });
+      await c.query("insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3)");
+      await c.query('create schema net');
+      await c.query(`create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 2000)
+                     returns bigint language plpgsql as $$ begin raise exception 'sin permiso para pg_net'; end $$`);
+      await c.query('create schema vault');
+      await c.query('create table vault.decrypted_secrets (name text, decrypted_secret text)');
+      await c.query("insert into vault.decrypted_secrets values ('mesa_site_url', 'https://mesa.example.com/'), ('mesa_cron_secret', 's3cr3t')");
+      expect(await run(c)).toEqual({ reminders: 1, completed: 1, purged: 1, called: false });
+      expect(await outboxKinds(c, reminder.id)).toContain('customer_reminder');
+      expect((await c.query('select status from public.reservations where id = $1', [seated.id])).rows[0].status).toBe('completed');
+      expect((await c.query("select count(*)::int as n from public.rate_limits where key = 'vieja'")).rows[0].n).toBe(0);
+    }));
+
   it('en la BD de pruebas no hay pg_cron: la migración no crea el job', () =>
     tx(async (c) => {
       expect((await c.query("select to_regnamespace('cron') as s")).rows[0].s).toBeNull();
@@ -2841,14 +2897,87 @@ describe('run_hourly_jobs', () => {
 });
 ````
 
+Crea `tests/db/booking-outbox-concurrency.test.ts` (aquí los datos se confirman de verdad, como en `reservations-concurrency.test.ts`; las pruebas de BD no corren en paralelo, así que nadie más ve esas filas):
+
+````ts
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type pg from 'pg';
+import { asServiceRole, bookableRestaurant, fakeTokenHash, insertCustomer, insertReservation, pool } from './helpers';
+
+// Aquí los datos se confirman de verdad (commit): cada conexión solo ve lo que la otra ya ha confirmado.
+// Al acabar se borra el restaurante (en cascada). El resto de pruebas de BD nunca confirman filas de la cola.
+let restaurantId = '';
+const PENDING = 6;
+
+beforeAll(async () => {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    restaurantId = await bookableRestaurant(c, 'cola-concurrente');
+    for (let n = 1; n <= PENDING; n++) {
+      const customerId = await insertCustomer(c, restaurantId, { name: `Cliente ${n}`, phone: `+3460000020${n}`, email: `cc${n}@example.com` });
+      await insertReservation(c, restaurantId, {
+        startsAt: new Date(Date.now() + (n + 2) * 86_400_000).toISOString(),
+        source: 'online',
+        customerId,
+        notifyCustomer: true,
+        tokenHash: fakeTokenHash(200 + n),
+      });
+    }
+    await c.query('commit');
+  } catch (e) {
+    await c.query('rollback');
+    throw e;
+  } finally {
+    c.release();
+  }
+});
+
+afterAll(async () => {
+  await pool.query('delete from public.restaurants where id = $1', [restaurantId]);
+  await pool.end();
+});
+
+/** Una conexión como service_role con su transacción abierta. */
+async function session(): Promise<pg.PoolClient> {
+  const c = await pool.connect();
+  await c.query('begin');
+  await asServiceRole(c);
+  return c;
+}
+
+it('dos conexiones reclaman a la vez sobre las mismas pendientes: ningún id se repite y entre las dos cubren todas', async () => {
+  const pending = (await pool.query("select id from public.email_outbox where status = 'pending'")).rows.map((r) => r.id as string);
+  expect(pending).toHaveLength(PENDING);
+  const one = await session();
+  const two = await session();
+  try {
+    const [first, second] = await Promise.all([
+      one.query('select id from public.claim_outbox($1)', [4]),
+      two.query('select id from public.claim_outbox($1)', [4]),
+    ]);
+    const ids = [...first.rows, ...second.rows].map((r) => r.id as string);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...ids].sort()).toEqual([...pending].sort());
+    await one.query('commit');
+    await two.query('commit');
+  } finally {
+    for (const c of [one, two]) {
+      await c.query('rollback').catch(() => undefined);
+      c.release();
+    }
+  }
+});
+````
+
 - [ ] **Step 2: Comprueba que fallan**
 
-Run: `pnpm test:db tests/db/booking-jobs.test.ts`
+Run: `pnpm test:db tests/db/booking-jobs.test.ts tests/db/booking-outbox-concurrency.test.ts`
 Expected: FAIL: `function public.claim_outbox(integer) does not exist`.
 
 - [ ] **Step 3: Implementa**
 
-Crea `supabase/migrations/20261128000400_emails_tareas.sql`:
+Crea `supabase/migrations/20261128000400_emails_tareas.sql`. La migración del repositorio manda sobre este bloque (corregida tras la revisión).
 
 ````sql
 -- Mesa · Hito 4B · cola de emails (reclamar, terminar, descartar, reintentar y datos para pintar cada email) y la tarea
@@ -2879,9 +3008,11 @@ end $$;
 
 /**
  * Resultado de un envío reclamado. Bien: «sent». Mal: vuelve a «pending» a los 15 minutos (tras el primer intento) o a
- * la hora (tras el segundo); al tercer fallo, «failed». p_error: un código corto, sin datos personales.
+ * la hora (tras el segundo); al tercer fallo, «failed». p_error: un código corto, sin datos personales. p_attempts es
+ * el intento que devolvió claim_outbox: si la fila se reclamó otra vez entretanto, este resultado ya no es suyo y no
+ * hace nada.
  */
-create or replace function public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text)
+create or replace function public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text, p_attempts smallint)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   update public.email_outbox o
@@ -2893,16 +3024,16 @@ begin
            when p_ok or o.attempts >= 3 then o.next_attempt_at
            when o.attempts = 1 then now() + interval '15 minutes'
            else now() + interval '1 hour' end
-   where o.id = p_id and o.status = 'sending';
+   where o.id = p_id and o.status = 'sending' and o.attempts = p_attempts;
 end $$;
 
-/** Un email que ya no toca (p. ej., el recordatorio de una reserva que ya no está confirmada): «skipped». */
-create or replace function public.skip_outbox(p_id uuid, p_reason text)
+/** Un email que ya no toca (p. ej., el recordatorio de una reserva que ya no está confirmada): «skipped». Solo su reclamo (p_attempts). */
+create or replace function public.skip_outbox(p_id uuid, p_reason text, p_attempts smallint)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   update public.email_outbox o
      set status = 'skipped', last_error = left(coalesce(nullif(btrim(p_reason), ''), 'SKIPPED'), 200)
-   where o.id = p_id and o.status = 'sending';
+   where o.id = p_id and o.status = 'sending' and o.attempts = p_attempts;
 end $$;
 
 /** Botón «Reintentar» del panel: un email fallido vuelve a la cola con sus 3 intentos. */
@@ -2988,7 +3119,7 @@ end $$;
 /**
  * Tarea horaria (pg_cron, actor «system»): recordatorios de las confirmadas que empiezan dentro de 23–25 h (creadas
  * hace más de 6 h, con avisos y email de contacto de la reserva o de la ficha), cierre automático de las «en mesa» 2 h después de acabar (cuenta como visita),
- * limpieza del límite de intentos y aviso a la app para que vacíe la cola. Sin pg_net o sin los secretos de Vault
+ * limpieza del límite de intentos y aviso a la app para que vacíe la cola (si el aviso falla, lo demás se queda hecho). Sin pg_net o sin los secretos de Vault
  * (p. ej., en la BD de pruebas) no llama a nadie. Devuelve lo que ha hecho.
  */
 create or replace function public.run_hourly_jobs() returns jsonb
@@ -3008,6 +3139,7 @@ begin
     join public.restaurants r on r.id = x.restaurant_id and r.status = 'active'
     left join public.customers c on c.id = x.customer_id and c.restaurant_id = x.restaurant_id
    where x.status = 'confirmed' and x.notify_customer and coalesce(x.contact_email, c.email) is not null
+     and c.anonymized_at is null
      and x.starts_at between now() + interval '23 hours' and now() + interval '25 hours'
      and x.created_at < now() - interval '6 hours'
   on conflict do nothing;
@@ -3022,16 +3154,22 @@ begin
   get diagnostics v_purged = row_count;
 
   if to_regnamespace('net') is not null and to_regclass('vault.decrypted_secrets') is not null then
-    select d.decrypted_secret into v_site from vault.decrypted_secrets d where d.name = 'mesa_site_url';
-    select d.decrypted_secret into v_secret from vault.decrypted_secrets d where d.name = 'mesa_cron_secret';
-    if v_site is not null and v_secret is not null then
-      perform net.http_post(
-        url := rtrim(v_site, '/') || '/api/cron/hourly',
-        body := '{}'::jsonb,
-        headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret),
-        timeout_milliseconds := 30000);
-      v_called := true;
-    end if;
+    -- Aislado: si falla (permisos, secreto ausente, pg_net), los recordatorios, cierres y limpieza ya hechos se quedan.
+    begin
+      select d.decrypted_secret into v_site from vault.decrypted_secrets d where d.name = 'mesa_site_url';
+      select d.decrypted_secret into v_secret from vault.decrypted_secrets d where d.name = 'mesa_cron_secret';
+      if v_site is not null and v_secret is not null then
+        perform net.http_post(
+          url := rtrim(v_site, '/') || '/api/cron/hourly',
+          body := '{}'::jsonb,
+          headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret),
+          timeout_milliseconds := 30000);
+        v_called := true;
+      end if;
+    exception when others then
+      v_called := false;
+      raise warning 'run_hourly_jobs: no se pudo avisar a la app (SQLSTATE %)', sqlstate;
+    end;
   end if;
 
   return jsonb_build_object('reminders', v_reminders, 'completed', v_completed, 'purged', v_purged, 'called', v_called);
@@ -3039,11 +3177,11 @@ end $$;
 
 -- Privilegios: la cola, solo service_role (la app); reintentar, el panel; la tarea horaria la ejecuta pg_cron como
 -- dueño de la función.
-revoke execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text),
-  public.skip_outbox(uuid, text), public.outbox_email_data(uuid)
+revoke execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text, smallint),
+  public.skip_outbox(uuid, text, smallint), public.outbox_email_data(uuid)
   from public, anon, authenticated;
-grant execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text),
-  public.skip_outbox(uuid, text), public.outbox_email_data(uuid)
+grant execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text, smallint),
+  public.skip_outbox(uuid, text, smallint), public.outbox_email_data(uuid)
   to service_role;
 revoke execute on function public.retry_outbox(uuid, uuid) from public, anon, service_role;
 grant execute on function public.retry_outbox(uuid, uuid) to authenticated;
@@ -3064,13 +3202,13 @@ end $$;
 
 - [ ] **Step 4: Comprueba que pasan**
 
-Run: `pnpm test:db tests/db/booking-jobs.test.ts`
-Expected: PASS: 14 pruebas (incluida la llamada a la app con un `net.http_post` y un `vault.decrypted_secrets` falsos creados dentro de la transacción de la prueba).
+Run: `pnpm test:db tests/db/booking-jobs.test.ts tests/db/booking-outbox-concurrency.test.ts`
+Expected: PASS: 18 pruebas (17 de `booking-jobs` + 1 de concurrencia) (incluida la llamada a la app con un `net.http_post` y un `vault.decrypted_secrets` falsos creados dentro de la transacción de la prueba).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261128000400_emails_tareas.sql tests/db/booking-jobs.test.ts
+git add supabase/migrations/20261128000400_emails_tareas.sql tests/db/booking-jobs.test.ts tests/db/booking-outbox-concurrency.test.ts
 git commit -m "BD: cola de emails y tarea horaria (recordatorios, cierre automático, limpieza y aviso a la app)"
 ```
 
@@ -6433,7 +6571,7 @@ beforeEach(() => {
 });
 
 /** Cliente admin falso: claim_outbox devuelve `rows`; outbox_email_data, lo que diga `data` por id. */
-function fakeAdmin(rows: { id: string; kind: string }[], data: Record<string, unknown>) {
+function fakeAdmin(rows: { id: string; kind: string; attempts: number }[], data: Record<string, unknown>) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
     calls.push({ fn, args });
@@ -6449,7 +6587,7 @@ const withHash = (hash: string | null) => ({ ...SAMPLE_OUTBOX_DATA, reservation:
 describe('deliverOutbox', () => {
   it('envía con el remitente del restaurante, la clave de idempotencia y el enlace del comensal; marca enviado', async () => {
     const token = manageTokenWith(SECRET, RES_ID);
-    const { admin, calls } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed' }], { o1: withHash(tokenHash(token)) });
+    const { admin, calls } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed', attempts: 1 }], { o1: withHash(tokenHash(token)) });
     const send = vi.fn(async () => ({ ok: true as const, id: 'em_1' }));
     const stats = await deliverOutbox({ admin, send, now: () => Date.parse('2030-06-01T09:00:00Z') });
     expect(stats).toEqual({ claimed: 1, sent: 1, failed: 0, skipped: 0 });
@@ -6464,12 +6602,12 @@ describe('deliverOutbox', () => {
     const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments;
     // Las líneas del .ics van plegadas a 75 octetos.
     expect(attachments[0].content.replace(/\r\n /g, '')).toContain(`https://mesa.test/la-taberna/reserva/${token}?lang=en`);
-    expect(calls.at(-1)).toEqual({ fn: 'finish_outbox', args: { p_id: 'o1', p_ok: true, p_provider_id: 'em_1', p_error: null } });
+    expect(calls.at(-1)).toEqual({ fn: 'finish_outbox', args: { p_id: 'o1', p_ok: true, p_provider_id: 'em_1', p_error: null, p_attempts: 1 } });
   });
 
   it('si la huella no es la de este secreto, va sin enlace (y lo avisa en el log)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { admin } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed' }], { o1: withHash('b'.repeat(64)) });
+    const { admin } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed', attempts: 1 }], { o1: withHash('b'.repeat(64)) });
     const send = vi.fn(async () => ({ ok: true as const }));
     await deliverOutbox({ admin, send });
     const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments;
@@ -6482,33 +6620,33 @@ describe('deliverOutbox', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { admin, calls } = fakeAdmin(
       [
-        { id: 'skip', kind: 'customer_reminder' },
-        { id: 'gone', kind: 'customer_confirmed' },
-        { id: 'fail', kind: 'customer_confirmed' },
+        { id: 'skip', kind: 'customer_reminder', attempts: 1 },
+        { id: 'gone', kind: 'customer_confirmed', attempts: 1 },
+        { id: 'fail', kind: 'customer_confirmed', attempts: 2 },
       ],
       { skip: { ...SAMPLE_OUTBOX_DATA, skip: 'NOT_CONFIRMED', to: 'ana@example.com' }, fail: withHash(null) },
     );
     const send = vi.fn(async () => ({ ok: false as const, error: 'validation_error' }));
     expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 3, sent: 0, failed: 1, skipped: 2 });
-    expect(calls).toContainEqual({ fn: 'skip_outbox', args: { p_id: 'skip', p_reason: 'NOT_CONFIRMED' } });
-    expect(calls).toContainEqual({ fn: 'skip_outbox', args: { p_id: 'gone', p_reason: 'MISSING' } });
-    expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'fail', p_ok: false, p_provider_id: null, p_error: 'validation_error' } });
+    expect(calls).toContainEqual({ fn: 'skip_outbox', args: { p_id: 'skip', p_reason: 'NOT_CONFIRMED', p_attempts: 1 } });
+    expect(calls).toContainEqual({ fn: 'skip_outbox', args: { p_id: 'gone', p_reason: 'MISSING', p_attempts: 1 } });
+    expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'fail', p_ok: false, p_provider_id: null, p_error: 'validation_error', p_attempts: 2 } });
     expect(JSON.stringify(error.mock.calls)).not.toMatch(/ana@example\.com|Ana García|612345678/);
     error.mockRestore();
   });
 
   it('datos con forma inesperada: se anota INTERNAL y sigue con las demás', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { admin, calls } = fakeAdmin([{ id: 'bad', kind: 'customer_confirmed' }, { id: 'ok', kind: 'customer_confirmed' }], { bad: { kind: 'x' }, ok: withHash(null) });
+    const { admin, calls } = fakeAdmin([{ id: 'bad', kind: 'customer_confirmed', attempts: 1 }, { id: 'ok', kind: 'customer_confirmed', attempts: 1 }], { bad: { kind: 'x' }, ok: withHash(null) });
     const send = vi.fn(async () => ({ ok: true as const }));
     expect(await deliverOutbox({ admin, send })).toMatchObject({ sent: 1, failed: 1 });
-    expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'bad', p_ok: false, p_provider_id: null, p_error: 'INTERNAL' } });
+    expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'bad', p_ok: false, p_provider_id: null, p_error: 'INTERNAL', p_attempts: 1 } });
     error.mockRestore();
   });
 
   it('drainOutbox repite lotes mientras vengan llenos', async () => {
     const rpc = vi.fn(async (fn: string): Promise<{ data: unknown; error: null }> => (fn === 'claim_outbox' ? { data: [], error: null } : { data: null, error: null }));
-    rpc.mockResolvedValueOnce({ data: [{ id: 'a', kind: 'customer_confirmed' }], error: null });
+    rpc.mockResolvedValueOnce({ data: [{ id: 'a', kind: 'customer_confirmed', attempts: 1 }], error: null });
     const admin = { rpc } as unknown as SupabaseClient;
     const stats = await drainOutbox({ admin, batchSize: 1, maxBatches: 5, send: vi.fn(async () => ({ ok: true as const })) });
     expect(stats.claimed).toBe(1);
@@ -6905,7 +7043,7 @@ function linkFor(reservationId: string, storedHash: string | null, slug: string,
 
 /**
  * Vacía un lote de la cola: reclama filas, carga los datos actuales de cada una, pinta el email y lo envía con Resend
- * (clave de idempotencia = la fila). Lo que ya no toca se marca «skipped». Nunca lanza: un fallo de una fila se anota
+ * (clave de idempotencia = la fila). Lo que ya no toca se marca «skipped». Cada resultado (`finish_outbox`, `skip_outbox`) lleva el `attempts` que devolvió `claim_outbox`, para cerrar solo su reclamo. Nunca lanza: un fallo de una fila se anota
  * en esa fila. Logs sin datos personales (solo ids de la cola, tipo y códigos).
  */
 export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promise<DeliveryStats> {
@@ -6918,7 +7056,7 @@ export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promi
     console.error('[email] no se pudo reclamar la cola', claimed.error.message);
     return stats;
   }
-  const rows = (claimed.data ?? []) as { id: string; kind: string }[];
+  const rows = (claimed.data ?? []) as { id: string; kind: string; attempts: number }[];
   stats.claimed = rows.length;
   for (const row of rows) {
     try {
@@ -6926,7 +7064,7 @@ export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promi
       if (error) throw new Error(`outbox_email_data: ${error.message}`);
       const parsed = data === null ? null : outboxEmailDataSchema.parse(data);
       if (!parsed || parsed.skip || !parsed.to) {
-        await admin.rpc('skip_outbox', { p_id: row.id, p_reason: parsed?.skip ?? 'MISSING' });
+        await admin.rpc('skip_outbox', { p_id: row.id, p_reason: parsed?.skip ?? 'MISSING', p_attempts: row.attempts });
         stats.skipped += 1;
         continue;
       }
@@ -6947,6 +7085,7 @@ export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promi
         p_ok: result.ok,
         p_provider_id: result.ok ? (result.id ?? null) : null,
         p_error: result.ok ? null : result.error,
+        p_attempts: row.attempts,
       });
       if (result.ok) stats.sent += 1;
       else {
@@ -6956,7 +7095,7 @@ export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promi
     } catch (e) {
       stats.failed += 1;
       console.error('[email] fallo preparando el envío', { outbox: row.id, kind: row.kind, error: e instanceof Error ? e.name : 'error' });
-      await admin.rpc('finish_outbox', { p_id: row.id, p_ok: false, p_provider_id: null, p_error: 'INTERNAL' });
+      await admin.rpc('finish_outbox', { p_id: row.id, p_ok: false, p_provider_id: null, p_error: 'INTERNAL', p_attempts: row.attempts });
     }
   }
   return stats;
@@ -11549,7 +11688,7 @@ por:
 - [ ] **Step 2: Comprueba**
 
 Run: `pnpm test && pnpm lint && pnpm typecheck && NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`
-Expected: `Tests  872 passed (872)` (593 unitarias en 86 archivos + 279 de BD en 17 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
+Expected: `Tests  876 passed (876)` (593 unitarias en 86 archivos + 283 de BD en 18 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
 
 - [ ] **Step 3: Commit**
 

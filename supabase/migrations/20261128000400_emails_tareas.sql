@@ -26,9 +26,11 @@ end $$;
 
 /**
  * Resultado de un envío reclamado. Bien: «sent». Mal: vuelve a «pending» a los 15 minutos (tras el primer intento) o a
- * la hora (tras el segundo); al tercer fallo, «failed». p_error: un código corto, sin datos personales.
+ * la hora (tras el segundo); al tercer fallo, «failed». p_error: un código corto, sin datos personales. p_attempts es
+ * el intento que devolvió claim_outbox: si la fila se reclamó otra vez entretanto, este resultado ya no es suyo y no
+ * hace nada.
  */
-create or replace function public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text)
+create or replace function public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text, p_attempts smallint)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   update public.email_outbox o
@@ -40,16 +42,16 @@ begin
            when p_ok or o.attempts >= 3 then o.next_attempt_at
            when o.attempts = 1 then now() + interval '15 minutes'
            else now() + interval '1 hour' end
-   where o.id = p_id and o.status = 'sending';
+   where o.id = p_id and o.status = 'sending' and o.attempts = p_attempts;
 end $$;
 
-/** Un email que ya no toca (p. ej., el recordatorio de una reserva que ya no está confirmada): «skipped». */
-create or replace function public.skip_outbox(p_id uuid, p_reason text)
+/** Un email que ya no toca (p. ej., el recordatorio de una reserva que ya no está confirmada): «skipped». Solo su reclamo (p_attempts). */
+create or replace function public.skip_outbox(p_id uuid, p_reason text, p_attempts smallint)
 returns void language plpgsql volatile security definer set search_path = '' as $$
 begin
   update public.email_outbox o
      set status = 'skipped', last_error = left(coalesce(nullif(btrim(p_reason), ''), 'SKIPPED'), 200)
-   where o.id = p_id and o.status = 'sending';
+   where o.id = p_id and o.status = 'sending' and o.attempts = p_attempts;
 end $$;
 
 /** Botón «Reintentar» del panel: un email fallido vuelve a la cola con sus 3 intentos. */
@@ -135,7 +137,7 @@ end $$;
 /**
  * Tarea horaria (pg_cron, actor «system»): recordatorios de las confirmadas que empiezan dentro de 23–25 h (creadas
  * hace más de 6 h, con avisos y email de contacto de la reserva o de la ficha), cierre automático de las «en mesa» 2 h después de acabar (cuenta como visita),
- * limpieza del límite de intentos y aviso a la app para que vacíe la cola. Sin pg_net o sin los secretos de Vault
+ * limpieza del límite de intentos y aviso a la app para que vacíe la cola (si el aviso falla, lo demás se queda hecho). Sin pg_net o sin los secretos de Vault
  * (p. ej., en la BD de pruebas) no llama a nadie. Devuelve lo que ha hecho.
  */
 create or replace function public.run_hourly_jobs() returns jsonb
@@ -155,6 +157,7 @@ begin
     join public.restaurants r on r.id = x.restaurant_id and r.status = 'active'
     left join public.customers c on c.id = x.customer_id and c.restaurant_id = x.restaurant_id
    where x.status = 'confirmed' and x.notify_customer and coalesce(x.contact_email, c.email) is not null
+     and c.anonymized_at is null
      and x.starts_at between now() + interval '23 hours' and now() + interval '25 hours'
      and x.created_at < now() - interval '6 hours'
   on conflict do nothing;
@@ -169,16 +172,22 @@ begin
   get diagnostics v_purged = row_count;
 
   if to_regnamespace('net') is not null and to_regclass('vault.decrypted_secrets') is not null then
-    select d.decrypted_secret into v_site from vault.decrypted_secrets d where d.name = 'mesa_site_url';
-    select d.decrypted_secret into v_secret from vault.decrypted_secrets d where d.name = 'mesa_cron_secret';
-    if v_site is not null and v_secret is not null then
-      perform net.http_post(
-        url := rtrim(v_site, '/') || '/api/cron/hourly',
-        body := '{}'::jsonb,
-        headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret),
-        timeout_milliseconds := 30000);
-      v_called := true;
-    end if;
+    -- Aislado: si falla (permisos, secreto ausente, pg_net), los recordatorios, cierres y limpieza ya hechos se quedan.
+    begin
+      select d.decrypted_secret into v_site from vault.decrypted_secrets d where d.name = 'mesa_site_url';
+      select d.decrypted_secret into v_secret from vault.decrypted_secrets d where d.name = 'mesa_cron_secret';
+      if v_site is not null and v_secret is not null then
+        perform net.http_post(
+          url := rtrim(v_site, '/') || '/api/cron/hourly',
+          body := '{}'::jsonb,
+          headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_secret),
+          timeout_milliseconds := 30000);
+        v_called := true;
+      end if;
+    exception when others then
+      v_called := false;
+      raise warning 'run_hourly_jobs: no se pudo avisar a la app (SQLSTATE %)', sqlstate;
+    end;
   end if;
 
   return jsonb_build_object('reminders', v_reminders, 'completed', v_completed, 'purged', v_purged, 'called', v_called);
@@ -186,11 +195,11 @@ end $$;
 
 -- Privilegios: la cola, solo service_role (la app); reintentar, el panel; la tarea horaria la ejecuta pg_cron como
 -- dueño de la función.
-revoke execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text),
-  public.skip_outbox(uuid, text), public.outbox_email_data(uuid)
+revoke execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text, smallint),
+  public.skip_outbox(uuid, text, smallint), public.outbox_email_data(uuid)
   from public, anon, authenticated;
-grant execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text),
-  public.skip_outbox(uuid, text), public.outbox_email_data(uuid)
+grant execute on function public.claim_outbox(integer), public.finish_outbox(uuid, boolean, text, text, smallint),
+  public.skip_outbox(uuid, text, smallint), public.outbox_email_data(uuid)
   to service_role;
 revoke execute on function public.retry_outbox(uuid, uuid) from public, anon, service_role;
 grant execute on function public.retry_outbox(uuid, uuid) to authenticated;

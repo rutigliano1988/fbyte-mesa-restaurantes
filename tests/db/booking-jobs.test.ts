@@ -49,8 +49,10 @@ async function service<T>(c: pg.PoolClient, sql: string, params: unknown[] = [])
 }
 
 const claim = (c: pg.PoolClient, limit = 10) => service<{ id: string; attempts: number }>(c, 'select * from public.claim_outbox($1)', [limit]);
-const finish = (c: pg.PoolClient, id: string, ok: boolean, provider: string | null, error: string | null) =>
-  service(c, 'select public.finish_outbox($1, $2, $3, $4)', [id, ok, provider, error]);
+const finish = (c: pg.PoolClient, id: string, ok: boolean, provider: string | null, error: string | null, attempts = 1) =>
+  service(c, 'select public.finish_outbox($1, $2, $3, $4, $5::smallint)', [id, ok, provider, error, attempts]);
+const skip = (c: pg.PoolClient, id: string, reason: string, attempts = 1) =>
+  service(c, 'select public.skip_outbox($1, $2, $3::smallint)', [id, reason, attempts]);
 const minutesFromNow = (d: Date) => Math.round((d.getTime() - Date.now()) / 60_000);
 
 describe('privilegios', () => {
@@ -58,8 +60,8 @@ describe('privilegios', () => {
     tx(async (c) => {
       const expectations: [string, Record<string, boolean>][] = [
         ['public.claim_outbox(integer)', { anon: false, authenticated: false, service_role: true }],
-        ['public.finish_outbox(uuid, boolean, text, text)', { anon: false, authenticated: false, service_role: true }],
-        ['public.skip_outbox(uuid, text)', { anon: false, authenticated: false, service_role: true }],
+        ['public.finish_outbox(uuid, boolean, text, text, smallint)', { anon: false, authenticated: false, service_role: true }],
+        ['public.skip_outbox(uuid, text, smallint)', { anon: false, authenticated: false, service_role: true }],
         ['public.outbox_email_data(uuid)', { anon: false, authenticated: false, service_role: true }],
         ['public.retry_outbox(uuid, uuid)', { anon: false, authenticated: true, service_role: false }],
         ['public.run_hourly_jobs()', { anon: false, authenticated: false, service_role: false }],
@@ -106,12 +108,12 @@ describe('claim_outbox y finish_outbox', () => {
       expect(r).toMatchObject({ status: 'pending', attempts: 1, last_error: 'validation_error' });
       expect(minutesFromNow(r.next_attempt_at)).toBe(15);
       await again();
-      await finish(c, outboxId, false, null, null);
+      await finish(c, outboxId, false, null, null, 2);
       r = await row(c, outboxId);
       expect(r).toMatchObject({ status: 'pending', attempts: 2, last_error: 'SEND_FAILED' });
       expect(minutesFromNow(r.next_attempt_at)).toBe(60);
       await again();
-      await finish(c, outboxId, false, null, 'NETWORK');
+      await finish(c, outboxId, false, null, 'NETWORK', 3);
       expect(await row(c, outboxId)).toMatchObject({ status: 'failed', attempts: 3, last_error: 'NETWORK' });
       expect(await claim(c)).toEqual([]);
     }));
@@ -140,10 +142,26 @@ describe('claim_outbox y finish_outbox', () => {
       expect(await claim(c, 1)).toHaveLength(1);
       expect(await claim(c, 1)).toHaveLength(1);
       expect(await outboxKinds(c, second)).toEqual(['customer_confirmed']);
-      await service(c, 'select public.skip_outbox($1, $2)', [outboxId, 'NOT_CONFIRMED']);
+      await skip(c, outboxId, 'NOT_CONFIRMED');
       expect(await row(c, outboxId)).toMatchObject({ status: 'skipped', last_error: 'NOT_CONFIRMED' });
       await finish(c, outboxId, true, 'em_x', null);
       expect((await row(c, outboxId)).status).toBe('skipped');
+    }));
+});
+
+describe('finish_outbox y skip_outbox cierran su propio reclamo', () => {
+  it('un resultado con un intento antiguo (la fila se reclamó otra vez) no hace nada', () =>
+    tx(async (c) => {
+      const { outboxId } = await setup(c);
+      await claim(c);
+      await c.query("update public.email_outbox set next_attempt_at = now() - interval '1 minute' where id = $1", [outboxId]);
+      expect((await claim(c)).map((r) => [r.id, r.attempts])).toEqual([[outboxId, 2]]);
+      // El primer envío (reclamo 1) termina tarde: ni cierra ni descarta la fila que ahora lleva el reclamo 2.
+      await finish(c, outboxId, true, 'em_viejo', null, 1);
+      await skip(c, outboxId, 'NOT_CONFIRMED', 1);
+      expect(await row(c, outboxId)).toMatchObject({ status: 'sending', attempts: 2, provider_id: null, last_error: null });
+      await finish(c, outboxId, true, 'em_nuevo', null, 2);
+      expect(await row(c, outboxId)).toMatchObject({ status: 'sent', provider_id: 'em_nuevo' });
     }));
 });
 
@@ -275,6 +293,25 @@ describe('run_hourly_jobs', () => {
       expect(await run(c)).toMatchObject({ reminders: 0 });
     }));
 
+  it('no recuerda a quien tiene la ficha anonimizada, pero sí a quien no tiene ficha y dejó email de contacto', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const gone = await reservationAt(c, a, 1, 24, { contactEmail: 'c1.reserva@example.com' });
+      const noCustomer = await insertReservation(c, a, {
+        startsAt: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+        source: 'walk_in', // la única que puede no tener ficha
+        customerId: null,
+        notifyCustomer: true,
+        tokenHash: fakeTokenHash(150),
+        contactEmail: 'sin.ficha@example.com',
+      });
+      await c.query("update public.reservations set created_at = now() - interval '48 hours' where id = $1", [noCustomer]);
+      await c.query('update public.customers set anonymized_at = now() where id = $1', [gone.customerId]);
+      expect(await run(c)).toMatchObject({ reminders: 1 });
+      expect(await outboxKinds(c, gone.id)).not.toContain('customer_reminder');
+      expect(await outboxKinds(c, noCustomer)).toContain('customer_reminder');
+    }));
+
   it('cierra las «en mesa» 2 h después de acabar (actor del sistema: sin emails) y cuenta la visita', () =>
     tx(async (c) => {
       const { a } = await setup(c);
@@ -316,6 +353,24 @@ describe('run_hourly_jobs', () => {
           timeout_milliseconds: 30000,
         },
       ]);
+    }));
+
+  it('si el aviso a la app falla, los recordatorios, los cierres y la limpieza se quedan hechos y devuelve called: false', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const reminder = await reservationAt(c, a, 1, 24);
+      const seated = await reservationAt(c, a, 2, -5, { status: 'seated' });
+      await c.query("insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3)");
+      await c.query('create schema net');
+      await c.query(`create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 2000)
+                     returns bigint language plpgsql as $$ begin raise exception 'sin permiso para pg_net'; end $$`);
+      await c.query('create schema vault');
+      await c.query('create table vault.decrypted_secrets (name text, decrypted_secret text)');
+      await c.query("insert into vault.decrypted_secrets values ('mesa_site_url', 'https://mesa.example.com/'), ('mesa_cron_secret', 's3cr3t')");
+      expect(await run(c)).toEqual({ reminders: 1, completed: 1, purged: 1, called: false });
+      expect(await outboxKinds(c, reminder.id)).toContain('customer_reminder');
+      expect((await c.query('select status from public.reservations where id = $1', [seated.id])).rows[0].status).toBe('completed');
+      expect((await c.query("select count(*)::int as n from public.rate_limits where key = 'vieja'")).rows[0].n).toBe(0);
     }));
 
   it('en la BD de pruebas no hay pg_cron: la migración no crea el job', () =>
