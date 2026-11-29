@@ -61,6 +61,7 @@ beforeEach(() => {
   after.mockReset();
   verifyTurnstile.mockClear();
   getPublicBookingDay.mockReset();
+  getPublicBookingDay.mockResolvedValue(day);
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -146,6 +147,44 @@ describe('alta online', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     db({ data: null, error: { message: 'connection refused' } });
     expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'generic' });
+  });
+});
+
+describe('la hora pedida tiene que ser del día de servicio elegido', () => {
+  const change = { slug: 'la-taberna', token: TOKEN, date: '2030-06-14', partySize: 3, startsAt: START, zoneId: null };
+  // El sábado 15 a las 20:00 en Madrid, con el viernes 14 elegido: el resumen diría un día y la reserva sería de otro.
+  const OTHER_DAY = '2030-06-15T18:00:00.000Z';
+
+  it('alta: unavailable sin llamar a create_public_reservation', async () => {
+    db({ data: { id: 'x', status: 'confirmed', table_ids: ['t'] }, error: null });
+    expect(await createOnlineBooking({ ...request, startsAt: OTHER_DAY })).toEqual({ ok: false, error: 'unavailable' });
+    expect(rpc.mock.calls.some(([fn]) => fn === 'create_public_reservation')).toBe(false);
+    expect(getPublicBookingDay).toHaveBeenCalledWith('la-taberna', '2030-06-14', null);
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('modificar: unavailable sin llamar a modify_public_reservation ni gastar uno de los 5 cambios', async () => {
+    db({ data: { status: 'confirmed', table_ids: [] }, error: null });
+    expect(await modifyOnlineBooking({ ...change, startsAt: OTHER_DAY })).toEqual({ ok: false, error: 'unavailable' });
+    expect(rpc.mock.calls.some(([fn]) => fn === 'modify_public_reservation')).toBe(false);
+    expect(rpc.mock.calls.some(([fn, a]) => fn === 'hit_rate_limit' && String(a.p_key).startsWith('change:'))).toBe(false);
+    expect(getPublicBookingDay).toHaveBeenCalledWith('la-taberna', '2030-06-14', tokenHash(TOKEN));
+  });
+
+  it('la madrugada de una cena que pasa de medianoche es del día elegido', async () => {
+    getPublicBookingDay.mockResolvedValue({ ...day, services: [{ ...day.services[0], endMinute: 1530, lastBookingMinute: 1470 }] });
+    db({ data: { id: 'x', status: 'confirmed', table_ids: ['t'] }, error: null });
+    // Sábado 15 a las 00:30 en Madrid: de la cena del viernes 14.
+    expect(await createOnlineBooking({ ...request, startsAt: '2030-06-14T22:30:00.000Z' })).toMatchObject({ ok: true });
+    expect(await createOnlineBooking({ ...request, date: '2030-06-15', startsAt: '2030-06-14T22:30:00.000Z' })).toEqual({ ok: false, error: 'unavailable' });
+  });
+
+  it('sin reserva online ese día: bookingClosed, sin tocar la reserva', async () => {
+    getPublicBookingDay.mockResolvedValue(null);
+    db({ data: { status: 'confirmed', table_ids: [] }, error: null });
+    expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'bookingClosed' });
+    expect(await modifyOnlineBooking(change)).toEqual({ ok: false, error: 'bookingClosed' });
+    expect(rpc.mock.calls.some(([fn]) => fn === 'create_public_reservation' || fn === 'modify_public_reservation')).toBe(false);
   });
 });
 

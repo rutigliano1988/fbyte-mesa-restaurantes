@@ -19,6 +19,7 @@ import {
 } from '@/lib/booking/schemas';
 import { isTokenShape, newBookingIdentity, tokenHash } from '@/lib/booking/token';
 import { verifyTurnstile } from '@/lib/booking/turnstile';
+import { serviceDateOf } from '@/lib/reservations/day';
 import { deliverOutbox } from '@/lib/email/deliver';
 import { turnstileKeys } from '@/lib/env';
 import type { BookingError, BookingFieldError } from '@/lib/i18n/booking';
@@ -54,6 +55,16 @@ function sendQueuedEmails(): void {
     // La reserva ya está hecha: si no se puede programar el envío, la tarea horaria vacía la cola.
     console.error('[booking.after]', e instanceof Error ? e.name : 'error');
   }
+}
+
+/**
+ * ¿El inicio pedido es del día de servicio elegido (en la zona del restaurante)? Si no, el navegador enseñaría un día
+ * y la reserva quedaría en otro: no se guarda (`unavailable`). Sin reserva online ese día, `bookingClosed`.
+ */
+async function startsOnDate(slug: string, date: string, startsAt: string, hash: string | null): Promise<BookingError | null> {
+  const day = await getPublicBookingDay(slug, date, hash);
+  if (!day) return 'bookingClosed';
+  return serviceDateOf(Date.parse(startsAt), day.timezone, day.services, day.exceptions) === date ? null : 'unavailable';
 }
 
 /** Si la hora se acaba de ocupar: las libres más cercanas de ese día (sin contar la propia reserva al modificar). */
@@ -98,6 +109,8 @@ export async function createOnlineBooking(input: BookingRequest): Promise<Bookin
     if (await limited('book', d.slug)) return { ok: false, error: 'tooMany' };
     const check = await verifyTurnstile(d.turnstileToken, await ip(), { secret: keys.secretKey });
     if (check !== 'ok') return { ok: false, error: check === 'not_configured' ? 'turnstileMissing' : 'turnstile' };
+    const wrongDay = await startsOnDate(d.slug, d.date, d.startsAt, null);
+    if (wrongDay) return { ok: false, error: wrongDay };
     const identity = newBookingIdentity();
     const { data, error } = await createAdminClient().rpc('create_public_reservation', {
       p_slug: d.slug,
@@ -139,6 +152,9 @@ export async function modifyOnlineBooking(input: ModifyRequest): Promise<ChangeR
   try {
     if (await limited('token', d.slug)) return { ok: false, error: 'tooMany' };
     const hash = tokenHash(d.token);
+    // Antes de contar el cambio: una hora de otro día no gasta uno de los 5.
+    const wrongDay = await startsOnDate(d.slug, d.date, d.startsAt, hash);
+    if (wrongDay) return { ok: false, error: wrongDay };
     // Además del límite por IP: 5 modificaciones al día por reserva (cada cambio encola emails; cancelar no cuenta).
     if (!(await withinChangeLimit(createAdminClient(), d.slug, hash))) return { ok: false, error: 'tooManyChanges' };
     const { data, error } = await createAdminClient().rpc('modify_public_reservation', {
