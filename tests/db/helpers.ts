@@ -289,14 +289,17 @@ export async function insertReservation(
     /** Hito 4B: avisos por email al cliente (exige tokenHash). */
     notifyCustomer?: boolean;
     tokenHash?: string | null;
+    /** Hito 4B: contacto de la reserva (lo que se escribió al reservar); sin él, el de la ficha. */
+    contactEmail?: string | null;
+    contactPhone?: string | null;
   },
 ): Promise<string> {
   await asSuperuser(c);
   const customerId = r.customerId === undefined ? await insertCustomer(c, restaurantId, { phone: null }) : r.customerId;
   const { rows } = await c.query<{ id: string }>(
     `insert into public.reservations (restaurant_id, customer_id, party_size, starts_at, ends_at, status, source,
-                                      notify_customer, manage_token_hash)
-     values ($1, $2, $3, $4::timestamptz, $4::timestamptz + make_interval(mins => $5), $6, $7, $8, $9) returning id`,
+                                      notify_customer, manage_token_hash, contact_email, contact_phone)
+     values ($1, $2, $3, $4::timestamptz, $4::timestamptz + make_interval(mins => $5), $6, $7, $8, $9, $10, $11) returning id`,
     [
       restaurantId,
       customerId,
@@ -307,6 +310,8 @@ export async function insertReservation(
       r.source ?? 'phone',
       r.notifyCustomer ?? false,
       r.tokenHash ?? null,
+      r.contactEmail ?? null,
+      r.contactPhone ?? null,
     ],
   );
   for (const tableId of r.tableIds ?? []) {

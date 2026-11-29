@@ -104,6 +104,19 @@ describe('ajustes y columnas nuevas', () => {
       const id = await insertReservation(c, a, { startsAt: NIGHT, customerId, notifyCustomer: true, tokenHash: fakeTokenHash(7) });
       expect(id).toBeTruthy();
     }));
+
+  it('el contacto de la reserva es opcional: email en minúsculas y válido, teléfono E.164', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const id = await insertReservation(c, a, { startsAt: NIGHT, contactEmail: 'ana@example.com', contactPhone: '+34612345678' });
+      const contact = 'select contact_email, contact_phone from public.reservations where id = $1';
+      expect((await c.query(contact, [id])).rows[0]).toEqual({ contact_email: 'ana@example.com', contact_phone: '+34612345678' });
+      const without = await insertReservation(c, a, { startsAt: NIGHT });
+      expect((await c.query(contact, [without])).rows[0]).toEqual({ contact_email: null, contact_phone: null });
+      await expectDbError(c, 'update public.reservations set contact_email = $2 where id = $1', [id, 'Ana@Example.com'], /reservations_contact_email_check/);
+      await expectDbError(c, 'update public.reservations set contact_email = $2 where id = $1', [id, 'sin-arroba'], /reservations_contact_email_check/);
+      await expectDbError(c, 'update public.reservations set contact_phone = $2 where id = $1', [id, '612345678'], /reservations_contact_phone_check/);
+    }));
 });
 
 describe('privilegios de la cola y del límite de intentos', () => {
@@ -234,6 +247,25 @@ describe('encolado con cada alta y cambio (trigger)', () => {
       expect(await outboxKinds(c, noEmail)).toEqual(['restaurant_new']);
       const quiet = await insertReservation(c, a, { startsAt: NIGHT, customerId: await insertCustomer(c, a, { phone: '+34600000009', email: 'x@example.com' }) });
       expect(await outboxKinds(c, quiet)).toEqual([]);
+    }));
+
+  it('con el email de contacto de la reserva basta aunque la ficha no tenga; sin ninguno de los dos, nada para el cliente', () =>
+    tx(async (c) => {
+      const { a } = await setup(c);
+      const customerId = await insertCustomer(c, a, { phone: '+34612345670', email: null });
+      await setActor(c, 'customer');
+      const withContact = await insertReservation(c, a, {
+        startsAt: NIGHT,
+        source: 'online',
+        customerId,
+        notifyCustomer: true,
+        tokenHash: fakeTokenHash(20),
+        contactEmail: 'ana@example.com',
+      });
+      expect(await outboxKinds(c, withContact)).toEqual(['customer_confirmed', 'restaurant_new']);
+      await setActor(c, 'customer');
+      const neither = await insertReservation(c, a, { startsAt: NIGHT, source: 'online', customerId, notifyCustomer: true, tokenHash: fakeTokenHash(21) });
+      expect(await outboxKinds(c, neither)).toEqual(['restaurant_new']);
     }));
 
   it('avisos al restaurante: apagados no se anotan; sin email de avisos usa el del local; sin ninguno, nada', () =>

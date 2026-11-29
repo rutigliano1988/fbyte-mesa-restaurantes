@@ -103,7 +103,9 @@ $$;
 
 /**
  * Cliente de una reserva online: se busca por email y, si no, por teléfono. No se sobrescriben nombre ni notas; solo
- * se rellenan el email o el teléfono que falten si no son de otro cliente; marketing_opt_in solo pasa a true.
+ * se rellenan el email o el teléfono que falten si no son de otro cliente; marketing_opt_in solo pasa a true. Una ficha
+ * anonimizada no se toca (como en upsert_customer). La ficha sirve para contadores y avisos: los emails van al
+ * contacto que guarda la reserva (lo tecleado), aunque la ficha tenga otro email.
  */
 create or replace function public.upsert_online_customer(
   p_restaurant_id uuid, p_name text, p_phone text, p_email text, p_marketing boolean
@@ -125,7 +127,7 @@ begin
              marketing_opt_in = c.marketing_opt_in or coalesce(p_marketing, false),
              marketing_opt_in_at = case when not c.marketing_opt_in and coalesce(p_marketing, false) then now()
                                         else c.marketing_opt_in_at end
-       where c.id = v_id and c.restaurant_id = p_restaurant_id;
+       where c.id = v_id and c.restaurant_id = p_restaurant_id and c.anonymized_at is null;
       return v_id;
     end if;
     insert into public.customers (restaurant_id, name, phone, email, marketing_opt_in, marketing_opt_in_at)
@@ -143,8 +145,10 @@ end $$;
 /**
  * Todo lo que necesita la página pública para calcular las horas libres de un día, sin ningún dato personal: zona
  * horaria, ajustes, servicios de la semana y excepciones de la ventana de antelación, zonas con mesas online, mesas
- * online activas, y lo que las ocupa (reservas activas y bloqueos) del día de servicio. p_token_hash: al modificar,
- * la propia reserva no cuenta. null si el restaurante no está activo o no tiene la reserva online activada.
+ * online activas, y lo que las ocupa (reservas activas y bloqueos de todo el restaurante o de esas mesas) del día de
+ * servicio. p_token_hash: al modificar, la propia reserva no cuenta. null si el restaurante no está activo, no tiene
+ * la reserva online activada o la fecha cae fuera de lo que la app puede pedir: de la víspera del día de servicio
+ * actual a hoy + max_advance_days + 1.
  */
 create or replace function public.get_public_booking_day(p_slug text, p_date date, p_token_hash text default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
@@ -154,6 +158,8 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_today date;
+  v_wall timestamp;
+  v_service_date date;
   v_ignore uuid;
 begin
   select * into r from public.restaurants x where x.slug = lower(btrim(coalesce(p_slug, ''))) and x.status = 'active';
@@ -164,7 +170,17 @@ begin
   if not s.online_enabled then
     return null;
   end if;
-  v_today := (now() at time zone r.timezone)::date;
+  v_wall := now() at time zone r.timezone;
+  v_today := v_wall::date;
+  -- Día de servicio actual (como currentServiceDate): de madrugada, mientras dura la cena de la víspera, la víspera.
+  v_service_date := case when exists (
+      select 1 from public.day_services(r.id, v_today - 1) d
+       where extract(epoch from v_wall - v_today::timestamp) / 60 + 1440 >= d.start_minute
+         and extract(epoch from v_wall - v_today::timestamp) / 60 + 1440 < d.end_minute
+    ) then v_today - 1 else v_today end;
+  if p_date < v_service_date - 1 or p_date > v_today + s.max_advance_days + 1 then
+    return null;
+  end if;
   v_from := p_date::timestamp at time zone r.timezone;
   -- Hasta las 06:00 del día siguiente (lo último que se puede reservar) más 12 h de duración máxima.
   v_until := ((p_date + 1)::timestamp + interval '6 hours') at time zone r.timezone + interval '12 hours';
@@ -216,7 +232,11 @@ begin
     'blocks', coalesce((
       select jsonb_agg(jsonb_build_object('table_id', b.table_id, 'starts_at', b.starts_at, 'ends_at', b.ends_at)
                        order by b.starts_at, b.table_id)
-        from public.blocks b where b.restaurant_id = r.id and b.starts_at < v_until and b.ends_at > v_from
+        from public.blocks b
+       where b.restaurant_id = r.id and b.starts_at < v_until and b.ends_at > v_from
+         and (b.table_id is null or exists (
+               select 1 from public.tables t
+                where t.id = b.table_id and t.restaurant_id = r.id and t.active and t.online_bookable))
     ), '[]'::jsonb)
   );
 end $$;
@@ -236,7 +256,8 @@ $$;
  * Alta online. Comprueba restaurante activo con reserva online, datos, hora ofrecida y personas (1–50). Hasta el
  * máximo online: la mesa online más pequeña que sirve (de la zona, si se pide), confirmada o pendiente según
  * auto_confirm; si no queda, SLOT_TAKEN. Por encima del máximo: solicitud pendiente sin mesa. El id y la huella del
- * enlace los pone la app (el token es un HMAC del id). Devuelve {"id", "status", "table_ids"}.
+ * enlace los pone la app (el token es un HMAC del id). La reserva guarda como contacto el email y el teléfono
+ * tecleados (normalizados): sus emails van ahí. Devuelve {"id", "status", "table_ids"}.
  */
 create or replace function public.create_public_reservation(
   p_slug text, p_id uuid, p_token_hash text, p_party integer, p_starts_at timestamptz, p_zone_id uuid,
@@ -289,9 +310,9 @@ begin
   v_customer := public.upsert_online_customer(r.id, v_name, v_phone, v_email, p_marketing_opt_in);
   begin
     insert into public.reservations (id, restaurant_id, customer_id, party_size, starts_at, ends_at, status, source, notes,
-                                     locale, manage_token_hash, privacy_accepted_at, notify_customer)
+                                     locale, manage_token_hash, privacy_accepted_at, notify_customer, contact_email, contact_phone)
     values (p_id, r.id, v_customer, p_party, p_starts_at, v_ends, v_status, 'online', v_notes,
-            p_locale, p_token_hash, now(), true);
+            p_locale, p_token_hash, now(), true, v_email, v_phone);
     if v_table is not null then
       insert into public.reservation_tables (reservation_id, table_id, restaurant_id) values (p_id, v_table, r.id);
     end if;

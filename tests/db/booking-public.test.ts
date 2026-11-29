@@ -170,6 +170,59 @@ describe('get_public_booking_day', () => {
       await asServiceRole(c);
       expect((await c.query(DAY, ['online', slot.date, null])).rows[0].d).toBeNull();
     }));
+
+  it('en blocks, solo los de todo el restaurante y los de mesas online activas (como occupancy)', () =>
+    tx(async (c) => {
+      const { a, t, slot } = await setup(c);
+      const off = await insertTable(c, a, await insertZone(c, a, 'Patio', 2), { name: 'P1', active: false });
+      await insertBlockForTable(c, a, t.T1, slot.at, null);
+      await insertBlockForTable(c, a, t.S1, slot.at, null);
+      await insertBlockForTable(c, a, off, slot.at, null);
+      await insertBlockForTable(c, a, null, slot.at, null);
+      await asServiceRole(c);
+      const blocks = (await c.query(DAY, ['online', slot.date, null])).rows[0].d.blocks;
+      expect(blocks.map((b: { table_id: string | null }) => b.table_id)).toEqual([t.T1, null]);
+    }));
+
+  it('null fuera de la ventana: antes de la víspera del día de servicio o después de hoy + antelación máxima + 1', () =>
+    tx(async (c) => {
+      await setup(c);
+      const day = async (days: number) => {
+        const { date } = await localSlot(c, days, 0);
+        await asServiceRole(c);
+        const d = (await c.query(DAY, ['online', date, null])).rows[0].d;
+        await asSuperuser(c);
+        return d;
+      };
+      // La cena de «online» no pasa de medianoche: el día de servicio es hoy. Antelación máxima: 60 días.
+      expect(await day(-2)).toBeNull();
+      expect(await day(-1)).not.toBeNull();
+      expect(await day(61)).not.toBeNull();
+      expect(await day(62)).toBeNull();
+    }));
+
+  it('un restaurante sin fila de ajustes usa los de por defecto: botón «Reservar» y 60 min de antelación', () =>
+    tx(async (c) => {
+      const a = await insertRestaurant(c, { name: 'Sin ajustes', slug: 'sin-ajustes' });
+      // Abierto todo el día, cada 15 min, para que la prueba no dependa de la hora a la que se ejecuta.
+      for (let weekday = 1; weekday <= 7; weekday++) {
+        await c.query(
+          "insert into public.services (restaurant_id, name, weekday, start_minute, end_minute, last_booking_minute, slot_interval_min) values ($1, 'Todo el día', $2, 0, 1440, 1425, 15)",
+          [a, weekday],
+        );
+      }
+      await insertTable(c, a, await insertZone(c, a), { min: 1, max: 4 });
+      expect((await c.query('select count(*)::int as n from public.booking_settings where restaurant_id = $1', [a])).rows[0].n).toBe(0);
+      await asServiceRole(c);
+      expect((await c.query('select public.public_booking_enabled($1) as ok', ['sin-ajustes'])).rows[0].ok).toBe(true);
+      const today = (await localSlot(c, 0, 0)).date;
+      expect((await c.query(DAY, ['sin-ajustes', today, null])).rows[0].d.settings).toMatchObject({ min_advance_min: 60, max_advance_days: 60, auto_confirm: true });
+      await asSuperuser(c);
+      const quarter = 15 * 60_000;
+      const inMinutes = (m: number) => new Date(Math.ceil((Date.now() + m * 60_000) / quarter) * quarter).toISOString();
+      await expectBookingError(c, { slug: 'sin-ajustes', at: inMinutes(20) }, /SLOT_UNAVAILABLE/);
+      expect(await book(c, { slug: 'sin-ajustes', at: inMinutes(90) })).toMatchObject({ status: 'confirmed' });
+    }));
 });
 
 describe('is_bookable_slot coincide con el módulo de disponibilidad', () => {
@@ -301,6 +354,7 @@ describe('create_public_reservation', () => {
       expect(r).toEqual({ id, status: 'confirmed', table_ids: [t.T1] });
       const { rows } = await c.query('select * from public.reservations where id = $1', [id]);
       expect(rows[0]).toMatchObject({ source: 'online', notify_customer: true, manage_token_hash: fakeTokenHash(5), locale: 'fr', notes: 'Trona', party_size: 2 });
+      expect(rows[0]).toMatchObject({ contact_email: 'ana@example.com', contact_phone: '+34612345678' });
       expect(rows[0].privacy_accepted_at).not.toBeNull();
       expect(rows[0].created_by).toBeNull();
       expect(await outboxKinds(c, id)).toEqual(['customer_confirmed', 'restaurant_new']);
@@ -395,6 +449,36 @@ describe('create_public_reservation', () => {
       expect(rows[0].marketing_opt_in_at).not.toBeNull();
     }));
 
+  it('el teléfono es de otro cliente con otro email: se une a su ficha, pero la reserva guarda lo tecleado y los emails van ahí', () =>
+    tx(async (c) => {
+      const { a, slot } = await setup(c);
+      const carlos = await insertCustomer(c, a, { name: 'Carlos', phone: '+34677777777', email: 'carlos@example.com' });
+      const r = await book(c, { at: slot.at, name: 'Ana', email: ' ANA@Example.com ', phone: '+34677777777' });
+      const { rows } = await c.query(
+        `select r.customer_id, r.contact_email, r.contact_phone, coalesce(r.contact_email, c.email) as recipient
+           from public.reservations r join public.customers c on c.id = r.customer_id and c.restaurant_id = r.restaurant_id
+          where r.id = $1`,
+        [r.id],
+      );
+      expect(rows[0]).toEqual({ customer_id: carlos, contact_email: 'ana@example.com', contact_phone: '+34677777777', recipient: 'ana@example.com' });
+      // La ficha no pierde nada y la reserva cuenta para ella; el email de confirmación sale igual (al contacto).
+      expect((await c.query('select name, email, phone from public.customers where id = $1', [carlos])).rows[0]).toEqual({
+        name: 'Carlos',
+        email: 'carlos@example.com',
+        phone: '+34677777777',
+      });
+      expect(await outboxKinds(c, r.id)).toEqual(['customer_confirmed', 'restaurant_new']);
+    }));
+
+  it('una ficha anonimizada no se rellena', () =>
+    tx(async (c) => {
+      const { a, slot } = await setup(c);
+      const gone = await insertCustomer(c, a, { name: 'Anonimizado', phone: '+34699999990', email: null });
+      await c.query('update public.customers set anonymized_at = now() where id = $1', [gone]);
+      await book(c, { at: slot.at, email: 'eva@example.com', phone: '+34699999990', marketing: true });
+      expect((await c.query('select email, marketing_opt_in from public.customers where id = $1', [gone])).rows[0]).toEqual({ email: null, marketing_opt_in: false });
+    }));
+
   it('el mismo id o la misma huella dos veces: INVALID_INPUT', () =>
     tx(async (c) => {
       const { slot } = await setup(c);
@@ -416,5 +500,6 @@ describe('hit_rate_limit', () => {
       await asSuperuser(c);
       const { rows } = await c.query("select hits from public.rate_limits where key = 'book:a:1'");
       expect(rows).toEqual([{ hits: 4 }]);
+      await expectDbError(c, "insert into public.rate_limits (key, window_start, hits) values ('x', now(), -1)", [], /rate_limits_hits_check/);
     }));
 });

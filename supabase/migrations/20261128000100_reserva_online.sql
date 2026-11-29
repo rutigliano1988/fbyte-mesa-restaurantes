@@ -11,9 +11,17 @@ alter table public.booking_settings
            and notification_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 grant update (online_enabled, notify_restaurant, notification_email) on public.booking_settings to authenticated;
 
--- Reservas: si el cliente recibe emails (online siempre; teléfono según la casilla; walk-in nunca) --------------------
+-- Reservas: si el cliente recibe emails (online siempre; teléfono según la casilla; walk-in nunca) y el contacto de
+-- la reserva: el email y el teléfono que se escribieron al reservar. Los emails al comensal van a ese email (si no hay,
+-- al de la ficha), aunque la reserva se haya unido a una ficha con otro email; la ficha sirve para contadores y avisos.
 alter table public.reservations
   add column notify_customer boolean not null default false,
+  add column contact_email text
+    constraint reservations_contact_email_check
+    check (contact_email = lower(contact_email) and length(contact_email) <= 254
+           and contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  add column contact_phone text
+    constraint reservations_contact_phone_check check (contact_phone ~ '^\+[1-9][0-9]{6,14}$'),
   add constraint reservations_manage_token_hash_check check (manage_token_hash ~ '^[0-9a-f]{64}$'),
   add constraint reservations_notify_check check (not notify_customer or manage_token_hash is not null);
 
@@ -24,7 +32,8 @@ create type public.email_kind as enum (
 );
 create type public.email_status as enum ('pending', 'sending', 'sent', 'failed', 'skipped');
 
--- El destinatario no se guarda: se resuelve al enviar (email actual del cliente o email de avisos).
+-- El destinatario no se guarda: se resuelve al enviar (contacto de la reserva o, si no, email actual del cliente; o
+-- email de avisos).
 create table public.email_outbox (
   id uuid primary key default gen_random_uuid(),
   restaurant_id uuid not null references public.restaurants (id) on delete cascade,
@@ -51,7 +60,7 @@ create unique index email_outbox_reminder_key on public.email_outbox (reservatio
 create table public.rate_limits (
   key text not null constraint rate_limits_key_check check (length(key) between 1 and 200),
   window_start timestamptz not null,
-  hits integer not null default 0,
+  hits integer not null default 0 constraint rate_limits_hits_check check (hits >= 0),
   primary key (key, window_start)
 );
 create index rate_limits_window_idx on public.rate_limits (window_start);
@@ -115,8 +124,8 @@ begin
 end $$;
 
 /**
- * Anota los emails en la misma transacción que cambia la reserva. Los del comensal, solo si notify_customer y el
- * cliente tiene email; los del restaurante, si están activados y hay email de avisos (o el del local).
+ * Anota los emails en la misma transacción que cambia la reserva. Los del comensal, solo si notify_customer y hay
+ * a quién mandarlos: coalesce(email de contacto de la reserva, email del cliente); los del restaurante, si están activados y hay email de avisos (o el del local).
  */
 create or replace function public.enqueue_reservation_emails() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -139,8 +148,8 @@ begin
   if cardinality(v_kinds) = 0 then
     return null;
   end if;
-  select c.email into v_customer_email
-    from public.customers c where c.id = new.customer_id and c.restaurant_id = new.restaurant_id;
+  v_customer_email := coalesce(new.contact_email, (
+    select c.email from public.customers c where c.id = new.customer_id and c.restaurant_id = new.restaurant_id));
   select coalesce(s.notify_restaurant, true), coalesce(s.notification_email, r.contact_email)
     into v_notify_restaurant, v_restaurant_email
     from public.restaurants r left join public.booking_settings s on s.restaurant_id = r.id
