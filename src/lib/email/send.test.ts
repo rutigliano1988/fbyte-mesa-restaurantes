@@ -34,7 +34,7 @@ it('en desarrollo sin clave no envía y el log no incluye el destinatario', asyn
   expect(await sendEmail(input)).toEqual({ ok: true });
   expect(sendMock).not.toHaveBeenCalled();
   const logged = JSON.stringify(info.mock.calls);
-  expect(logged).toContain('Hola');
+  expect(logged).not.toContain('Hola');
   expect(logged).not.toContain('pepe@example.com');
 });
 
@@ -46,6 +46,7 @@ it('en producción sin clave falla con EMAIL_NOT_CONFIGURED y registra un error 
   expect(sendMock).not.toHaveBeenCalled();
   expect(error).toHaveBeenCalled();
   expect(JSON.stringify(error.mock.calls)).not.toContain('pepe@example.com');
+  expect(JSON.stringify(error.mock.calls)).not.toContain('Hola');
 });
 
 it('con clave envía con Resend', async () => {
@@ -55,4 +56,26 @@ it('con clave envía con Resend', async () => {
   const { sendEmail } = await import('./send');
   expect(await sendEmail(input)).toEqual({ ok: true, id: 'em_1' });
   expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ to: 'pepe@example.com', subject: 'Hola' }));
+});
+
+it('remitente, adjuntos y clave de idempotencia; un rechazo devuelve el código, no el mensaje ni el asunto', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('RESEND_API_KEY', 're_123');
+  sendMock.mockResolvedValueOnce({ data: { id: 'em_2' }, error: null });
+  const { sendEmail } = await import('./send');
+  const attachments = [{ filename: 'reserva.ics', content: 'BEGIN:VCALENDAR', contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }];
+  await sendEmail({ ...input, from: '"La Taberna vía Mesa" <reservas@fbytesolutions.com>', attachments, idempotencyKey: 'outbox/1' });
+  expect(sendMock).toHaveBeenCalledWith(
+    expect.objectContaining({ from: '"La Taberna vía Mesa" <reservas@fbytesolutions.com>', attachments }),
+    { idempotencyKey: 'outbox/1' },
+  );
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  sendMock.mockResolvedValueOnce({ data: null, error: { name: 'validation_error', message: 'Invalid `to` field: pepe@example.com' } });
+  expect(await sendEmail({ ...input, idempotencyKey: 'outbox/2' })).toEqual({ ok: false, error: 'validation_error' });
+  sendMock.mockRejectedValueOnce(new Error('socket hang up'));
+  expect(await sendEmail({ ...input, idempotencyKey: 'outbox/3' })).toEqual({ ok: false, error: 'NETWORK' });
+  const logged = JSON.stringify(error.mock.calls);
+  expect(logged).not.toContain('pepe@example.com');
+  expect(logged).not.toContain('Hola');
+  expect(logged).toContain('outbox/2');
 });
