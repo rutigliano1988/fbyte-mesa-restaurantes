@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 const sendMock = vi.fn();
+const renderMock = vi.fn(async () => '<p>hola</p>');
+vi.mock('@react-email/components', () => ({ render: (...args: unknown[]) => (renderMock as (...a: unknown[]) => Promise<string>)(...args) }));
 vi.mock('resend', () => ({
   Resend: class {
     emails = { send: sendMock };
@@ -25,6 +27,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   sendMock.mockReset();
+  renderMock.mockReset();
+  renderMock.mockResolvedValue('<p>hola</p>');
 });
 
 it('en desarrollo sin clave no envía y el log no incluye el destinatario', async () => {
@@ -78,4 +82,34 @@ it('remitente, adjuntos y clave de idempotencia; un rechazo devuelve el código,
   expect(logged).not.toContain('pepe@example.com');
   expect(logged).not.toContain('Hola');
   expect(logged).toContain('outbox/2');
+});
+
+it('invalid_idempotent_request: la clave ya se usó, así que cuenta como ya enviado (no es un fallo)', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('RESEND_API_KEY', 're_123');
+  sendMock.mockResolvedValueOnce({ data: null, error: { name: 'invalid_idempotent_request', message: 'Same idempotency key used with a different payload' } });
+  const { sendEmail } = await import('./send');
+  expect(await sendEmail({ ...input, idempotencyKey: 'outbox/9' })).toEqual({ ok: true, duplicate: true });
+});
+
+it('concurrent_idempotent_requests y rate_limit_exceeded: códigos propios, se reintentan como cualquier fallo', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('RESEND_API_KEY', 're_123');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { sendEmail } = await import('./send');
+  sendMock.mockResolvedValueOnce({ data: null, error: { name: 'concurrent_idempotent_requests', message: 'x' } });
+  expect(await sendEmail(input)).toEqual({ ok: false, error: 'CONCURRENT' });
+  sendMock.mockResolvedValueOnce({ data: null, error: { name: 'rate_limit_exceeded', message: 'x' } });
+  expect(await sendEmail(input)).toEqual({ ok: false, error: 'RATE_LIMIT' });
+});
+
+it('un fallo al pintar la plantilla es RENDER, no NETWORK, y no se llama a Resend', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('RESEND_API_KEY', 're_123');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  renderMock.mockRejectedValueOnce(new Error('boom pepe@example.com'));
+  const { sendEmail } = await import('./send');
+  expect(await sendEmail({ ...input, idempotencyKey: 'outbox/4' })).toEqual({ ok: false, error: 'RENDER' });
+  expect(sendMock).not.toHaveBeenCalled();
+  expect(JSON.stringify(error.mock.calls)).not.toContain('pepe@example.com');
 });

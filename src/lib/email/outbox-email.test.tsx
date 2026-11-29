@@ -50,4 +50,21 @@ describe('email de la cola', () => {
     expect(html).toContain('ana.reserva@example.com');
     expect(html).not.toContain('ana@example.com');
   });
+
+  it('reserva.ics: en modificada y recordatorio; no en pendiente, rechazada ni cancelada', () => {
+    for (const kind of ['customer_confirmed', 'customer_modified', 'customer_reminder']) {
+      expect(buildOutboxEmail(parse({ kind }), ctx).attachments?.[0]?.filename, kind).toBe('reserva.ics');
+    }
+    for (const kind of ['customer_pending', 'customer_rejected', 'customer_cancelled']) {
+      expect(buildOutboxEmail(parse({ kind }), ctx).attachments, kind).toBeUndefined();
+    }
+  });
+
+  it('la misma fila da el mismo .ics byte a byte', () => {
+    const a = buildOutboxEmail(parse(), ctx).attachments?.[0].content;
+    const b = buildOutboxEmail(parse(), { ...ctx }).attachments?.[0].content;
+    expect(a).toBeDefined();
+    expect(b).toBe(a);
+    expect(a).toContain('DTSTAMP:20300601T090000Z');
+  });
 });

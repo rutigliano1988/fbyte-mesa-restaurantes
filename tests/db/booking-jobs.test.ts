@@ -230,6 +230,26 @@ describe('outbox_email_data', () => {
       expect(await data(c, toRestaurant)).toMatchObject({ to: null, skip: 'NO_RECIPIENT' });
     }));
 
+  it('confirmación, aviso de pendiente o de cambio de una reserva que ya no está viva: NOT_ACTIVE', () =>
+    tx(async (c) => {
+      const { a, reservationId } = await setup(c);
+      const ids: Record<string, string> = {};
+      for (const kind of ['customer_pending', 'customer_confirmed', 'customer_modified', 'customer_cancelled', 'customer_rejected']) {
+        ids[kind] = (await c.query('insert into public.email_outbox (restaurant_id, reservation_id, kind) values ($1, $2, $3) returning id', [a, reservationId, kind])).rows[0].id;
+      }
+      for (const status of ['pending', 'confirmed', 'seated']) {
+        await c.query('update public.reservations set status = $2 where id = $1', [reservationId, status]);
+        for (const id of Object.values(ids)) expect((await data(c, id)).skip).toBeNull();
+      }
+      for (const status of ['completed', 'cancelled_customer', 'cancelled_restaurant', 'rejected', 'no_show']) {
+        await c.query('update public.reservations set status = $2 where id = $1', [reservationId, status]);
+        for (const kind of ['customer_pending', 'customer_confirmed', 'customer_modified']) expect((await data(c, ids[kind])).skip).toBe('NOT_ACTIVE');
+        // La cancelación y el rechazo se envían precisamente cuando la reserva ya no está viva.
+        expect((await data(c, ids.customer_cancelled)).skip).toBeNull();
+        expect((await data(c, ids.customer_rejected)).skip).toBeNull();
+      }
+    }));
+
   it('motivos para no enviar: sin avisos, recordatorio de una que ya no está confirmada, restaurante no activo', () =>
     tx(async (c) => {
       const { a, reservationId, outboxId } = await setup(c);

@@ -105,6 +105,8 @@ begin
     when r.status <> 'active' then 'RESTAURANT_NOT_ACTIVE'
     when v_to is null then 'NO_RECIPIENT'
     when o.kind = 'customer_reminder' and v.status <> 'confirmed' then 'NOT_CONFIRMED'
+    when o.kind in ('customer_pending', 'customer_confirmed', 'customer_modified')
+         and v.status not in ('pending', 'confirmed', 'seated') then 'NOT_ACTIVE'
   end;
   return jsonb_build_object(
     'kind', o.kind,

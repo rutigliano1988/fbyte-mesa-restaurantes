@@ -4,15 +4,21 @@ import { SAMPLE_OUTBOX_DATA } from './fixtures';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/public/data', () => ({ mediaUrl: (p: string) => `https://cdn.test/${p}` }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }));
+const createAdmin = vi.fn((): unknown => ({}));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => createAdmin() }));
 
 const { deliverOutbox, drainOutbox } = await import('./deliver');
 const { manageTokenWith, tokenHash } = await import('@/lib/booking/token');
 
 const SECRET = 's'.repeat(32);
 const RES_ID = SAMPLE_OUTBOX_DATA.reservation.id;
+const CREATED = '2030-06-01T08:30:00.000Z';
+type Row = { id: string; kind: string; attempts: number; created_at: string };
+const row = (id: string, kind = 'customer_confirmed', attempts = 1): Row => ({ id, kind, attempts, created_at: CREATED });
 
 beforeEach(() => {
+  createAdmin.mockReset();
+  createAdmin.mockReturnValue({});
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://abc.supabase.co');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_x');
   vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_x');
@@ -22,12 +28,13 @@ beforeEach(() => {
 });
 
 /** Cliente admin falso: claim_outbox devuelve `rows`; outbox_email_data, lo que diga `data` por id. */
-function fakeAdmin(rows: { id: string; kind: string; attempts: number }[], data: Record<string, unknown>) {
+function fakeAdmin(rows: Row[], data: Record<string, unknown>, failing: string[] = []) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
     calls.push({ fn, args });
     if (fn === 'claim_outbox') return { data: rows, error: null };
     if (fn === 'outbox_email_data') return { data: data[args.p_id as string] ?? null, error: null };
+    if (failing.includes(fn)) return { data: null, error: { code: '57014', message: 'canceling statement for ana@example.com' } };
     return { data: null, error: null };
   });
   return { admin: { rpc } as unknown as SupabaseClient, calls };
@@ -38,9 +45,9 @@ const withHash = (hash: string | null) => ({ ...SAMPLE_OUTBOX_DATA, reservation:
 describe('deliverOutbox', () => {
   it('envía con el remitente del restaurante, la clave de idempotencia y el enlace del comensal; marca enviado', async () => {
     const token = manageTokenWith(SECRET, RES_ID);
-    const { admin, calls } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed', attempts: 1 }], { o1: withHash(tokenHash(token)) });
+    const { admin, calls } = fakeAdmin([row('o1', 'customer_confirmed', 1)], { o1: withHash(tokenHash(token)) });
     const send = vi.fn(async () => ({ ok: true as const, id: 'em_1' }));
-    const stats = await deliverOutbox({ admin, send, now: () => Date.parse('2030-06-01T09:00:00Z') });
+    const stats = await deliverOutbox({ admin, send });
     expect(stats).toEqual({ claimed: 1, sent: 1, failed: 0, skipped: 0 });
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -58,7 +65,7 @@ describe('deliverOutbox', () => {
 
   it('si la huella no es la de este secreto, va sin enlace (y lo avisa en el log)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { admin } = fakeAdmin([{ id: 'o1', kind: 'customer_confirmed', attempts: 1 }], { o1: withHash('b'.repeat(64)) });
+    const { admin } = fakeAdmin([row('o1', 'customer_confirmed', 1)], { o1: withHash('b'.repeat(64)) });
     const send = vi.fn(async () => ({ ok: true as const }));
     await deliverOutbox({ admin, send });
     const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments;
@@ -71,9 +78,9 @@ describe('deliverOutbox', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { admin, calls } = fakeAdmin(
       [
-        { id: 'skip', kind: 'customer_reminder', attempts: 1 },
-        { id: 'gone', kind: 'customer_confirmed', attempts: 1 },
-        { id: 'fail', kind: 'customer_confirmed', attempts: 2 },
+        row('skip', 'customer_reminder', 1),
+        row('gone', 'customer_confirmed', 1),
+        row('fail', 'customer_confirmed', 2),
       ],
       { skip: { ...SAMPLE_OUTBOX_DATA, skip: 'NOT_CONFIRMED', to: 'ana@example.com' }, fail: withHash(null) },
     );
@@ -88,7 +95,7 @@ describe('deliverOutbox', () => {
 
   it('datos con forma inesperada: se anota INTERNAL y sigue con las demás', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { admin, calls } = fakeAdmin([{ id: 'bad', kind: 'customer_confirmed', attempts: 1 }, { id: 'ok', kind: 'customer_confirmed', attempts: 1 }], { bad: { kind: 'x' }, ok: withHash(null) });
+    const { admin, calls } = fakeAdmin([row('bad', 'customer_confirmed', 1), row('ok', 'customer_confirmed', 1)], { bad: { kind: 'x' }, ok: withHash(null) });
     const send = vi.fn(async () => ({ ok: true as const }));
     expect(await deliverOutbox({ admin, send })).toMatchObject({ sent: 1, failed: 1 });
     expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'bad', p_ok: false, p_provider_id: null, p_error: 'INTERNAL', p_attempts: 1 } });
@@ -97,10 +104,136 @@ describe('deliverOutbox', () => {
 
   it('drainOutbox repite lotes mientras vengan llenos', async () => {
     const rpc = vi.fn(async (fn: string): Promise<{ data: unknown; error: null }> => (fn === 'claim_outbox' ? { data: [], error: null } : { data: null, error: null }));
-    rpc.mockResolvedValueOnce({ data: [{ id: 'a', kind: 'customer_confirmed', attempts: 1 }], error: null });
+    rpc.mockResolvedValueOnce({ data: [row('a', 'customer_confirmed', 1)], error: null });
     const admin = { rpc } as unknown as SupabaseClient;
     const stats = await drainOutbox({ admin, batchSize: 1, maxBatches: 5, send: vi.fn(async () => ({ ok: true as const })) });
     expect(stats.claimed).toBe(1);
     expect(rpc.mock.calls.filter(([fn]) => fn === 'claim_outbox')).toHaveLength(2);
+  });
+
+  it('el DTSTAMP del .ics sale del created_at de la fila: un reintento lleva el mismo contenido byte a byte', async () => {
+    const token = manageTokenWith(SECRET, RES_ID);
+    const contents: string[] = [];
+    for (const at of ['2030-06-01T09:00:00Z', '2030-06-02T17:45:10Z']) {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.parse(at));
+      const { admin } = fakeAdmin([row('o1')], { o1: withHash(tokenHash(token)) });
+      const send = vi.fn(async () => ({ ok: true as const }));
+      await deliverOutbox({ admin, send });
+      vi.useRealTimers();
+      contents.push((send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments[0].content);
+    }
+    expect(contents[1]).toBe(contents[0]);
+    expect(contents[0]).toContain('DTSTAMP:20300601T083000Z');
+  });
+
+  it('«ya enviado» (clave repetida): la fila se cierra como enviada, sin id de proveedor, no como fallo', async () => {
+    const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
+    const send = vi.fn(async () => ({ ok: true as const, duplicate: true as const }));
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(calls.at(-1)).toEqual({ fn: 'finish_outbox', args: { p_id: 'o1', p_ok: true, p_provider_id: null, p_error: null, p_attempts: 1 } });
+  });
+
+  it('RATE_LIMIT y CONCURRENT se anotan como fallo (se reintentan) con su código', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const code of ['RATE_LIMIT', 'CONCURRENT']) {
+      const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
+      const stats = await deliverOutbox({ admin, send: vi.fn(async () => ({ ok: false as const, error: code })) });
+      expect(stats.failed).toBe(1);
+      expect(calls.at(-1)?.args).toMatchObject({ p_ok: false, p_error: code });
+    }
+  });
+
+  it('si skip_outbox o finish_outbox devuelven error, se registra el id de la cola y el código, nada más', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin } = fakeAdmin(
+      [row('s'), row('f')],
+      { s: { ...SAMPLE_OUTBOX_DATA, skip: 'NOT_CONFIRMED' }, f: withHash(null) },
+      ['skip_outbox', 'finish_outbox'],
+    );
+    await deliverOutbox({ admin, send: vi.fn(async () => ({ ok: true as const })) });
+    const logged = JSON.stringify(error.mock.calls);
+    expect(logged).toContain('"s"');
+    expect(logged).toContain('"f"');
+    expect(logged).toContain('57014');
+    expect(logged).not.toMatch(/ana@example\.com|canceling statement/);
+  });
+
+  it('si no se puede crear el cliente de administración, ni deliverOutbox ni drainOutbox lanzan', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    createAdmin.mockImplementation(() => {
+      throw new Error('Falta SUPABASE_SECRET_KEY');
+    });
+    expect(await deliverOutbox()).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(await drainOutbox()).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(error).toHaveBeenCalled();
+  });
+
+  it('sin remitente válido (CONFIG): no se reclama nada, así que no se gastan intentos', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('RESERVATIONS_FROM_ADDRESS', 'no-es-un-email');
+    const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
+    const send = vi.fn(async () => ({ ok: true as const }));
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(calls).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+    expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
+  });
+
+  it('si el enlace no se puede generar (CONFIG): se corta el lote y las filas quedan sin cerrar', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('MANAGE_TOKEN_SECRET', 'corto');
+    const { admin, calls } = fakeAdmin([row('o1'), row('o2')], { o1: withHash('a'.repeat(64)), o2: withHash(null) });
+    const send = vi.fn(async () => ({ ok: true as const }));
+    const stats = await deliverOutbox({ admin, send });
+    expect(stats).toEqual({ claimed: 2, sent: 0, failed: 0, skipped: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect(calls.map((c) => c.fn)).not.toContain('finish_outbox');
+    expect(calls.map((c) => c.fn)).not.toContain('skip_outbox');
+    expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
+  });
+
+  it('un aviso al restaurante: en castellano, sin .ics, con el contacto de la reserva de reply-to y sin tocar el secreto del enlace', async () => {
+    vi.stubEnv('MANAGE_TOKEN_SECRET', 'corto');
+    const data = {
+      ...SAMPLE_OUTBOX_DATA,
+      kind: 'restaurant_new',
+      to: 'hola@lataberna.es',
+      reservation: { ...SAMPLE_OUTBOX_DATA.reservation, contact_email: 'ana.reserva@example.com' },
+    };
+    const { admin, calls } = fakeAdmin([row('r1', 'restaurant_new')], { r1: data });
+    const send = vi.fn(async () => ({ ok: true as const, id: 'em_9' }));
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 1, sent: 1, failed: 0, skipped: 0 });
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'hola@lataberna.es',
+        from: '"La Taberna vía Mesa" <reservas@fbytesolutions.com>',
+        idempotencyKey: 'outbox/r1',
+        replyTo: 'ana.reserva@example.com',
+        subject: expect.stringContaining('Nueva reserva online'),
+      }),
+    );
+    expect((send.mock.calls[0] as unknown as [{ attachments?: unknown }])[0].attachments).toBeUndefined();
+    expect(calls.at(-1)?.args).toMatchObject({ p_id: 'r1', p_ok: true, p_provider_id: 'em_9' });
+  });
+
+  it('un send que lanza: la fila se anota INTERNAL, el log no lleva datos personales y sigue con las demás', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { admin, calls } = fakeAdmin([row('boom'), row('ok')], { boom: withHash(null), ok: withHash(null) });
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('fallo con ana@example.com'))
+      .mockResolvedValueOnce({ ok: true });
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 2, sent: 1, failed: 1, skipped: 0 });
+    expect(calls).toContainEqual({ fn: 'finish_outbox', args: { p_id: 'boom', p_ok: false, p_provider_id: null, p_error: 'INTERNAL', p_attempts: 1 } });
+    expect(JSON.stringify(error.mock.calls)).not.toContain('ana@example.com');
+  });
+
+  it('si hay motivo para no enviar, no se valida el resto de los datos', async () => {
+    const { admin, calls } = fakeAdmin([row('s')], { s: { kind: 'x', to: 'ana@example.com', skip: 'NOT_ACTIVE' } });
+    const send = vi.fn(async () => ({ ok: true as const }));
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 1, sent: 0, failed: 0, skipped: 1 });
+    expect(calls).toContainEqual({ fn: 'skip_outbox', args: { p_id: 's', p_reason: 'NOT_ACTIVE', p_attempts: 1 } });
+    expect(send).not.toHaveBeenCalled();
   });
 });

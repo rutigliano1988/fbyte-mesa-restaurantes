@@ -26,7 +26,7 @@
 - Toda página nueva bajo `src/app/panel/[restaurantId]/` llama a `requirePanelAccess(restaurantId, permiso)` (este hito no crea páginas nuevas del panel; las que cambian ya lo hacen). Las acciones del panel pasan por `runPanelAction()`; mesas y ajustes de reserva invalidan también la mini-web (el botón «Reservar» depende de ellos).
 - Next.js 16 no es el que conoces: antes de usar una API, lee su guía en `node_modules/next/dist/docs/` (cada tarea dice cuál: `after`, route handlers y su configuración, `next/script`, `generateMetadata` con `robots` y `referrer`). `params` y `searchParams` son promesas; `redirect`, `notFound` y `permanentRedirect` lanzan; `Date.now()` no se llama dentro de un componente (regla `react-hooks/purity`: los módulos puros reciben `nowMs` con valor por defecto). Un `route.ts` solo exporta métodos HTTP y configuración.
 - Secretos nuevos leídos **al usarlos** (`manageTokenSecret()`, `cronSecret()`, `turnstileKeys()`, `reservationsFromAddress()`): `pnpm build` no necesita ninguna variable nueva: `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`. Claves de prueba oficiales de Turnstile en desarrollo y pruebas: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (siempre aprueba) y `2x0000000000000000000000000000000AA` (siempre falla); en producción sin claves, el alta online se rechaza.
-- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **896** (613 unitarias en 86 archivos + 283 de BD en 18 archivos).
+- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **912** (628 unitarias en 86 archivos + 284 de BD en 18 archivos).
 - No hay claves reales de Supabase en el contenedor: **sin e2e**; al final hay una lista de comprobación manual para el usuario. Aplicar migraciones, crear el widget de Turnstile, los secretos (Vercel y Vault) y desplegar lo hace el controlador después, con confirmación del usuario (**primero las migraciones, luego el código**).
 - Fuera del Hito 4B (no se construye): pantalla de clientes, estadísticas, anonimización automática y el resto de textos legales (Hito 5); WhatsApp, lista de espera, señales o depósitos y reseñas (fase 2); pruebas e2e automáticas.
 - Commits pequeños, uno por paso de «Commit». Mensajes en castellano.
@@ -6448,7 +6448,7 @@ git commit -m "Plantillas de los emails de reservas: comensal en seis idiomas y 
   - `src/lib/email/outbox-data.ts`: `outboxEmailDataSchema` y `type OutboxEmailData` (instantes en ms, camelCase).
   - `src/lib/email/outbox-email.tsx`: `type BuiltEmail = { to, subject, react, replyTo?, attachments? }` y `buildOutboxEmail(data & { to }, { site, manageUrl, mediaUrl, nowMs }) → BuiltEmail` (`reserva.ics` en confirmada, modificada y recordatorio; reply-to del restaurante al comensal y del contacto de la reserva al restaurante, que también enseña ese teléfono y email).
   - `src/lib/email/fixtures.ts`: `SAMPLE_OUTBOX_DATA` (solo pruebas).
-  - `src/lib/email/deliver.ts` (`server-only`): `type DeliveryStats = { claimed, sent, failed, skipped }`, `deliverOutbox({ limit?, admin?, send?, now? }) → Promise<DeliveryStats>` (nunca lanza) y `drainOutbox({ batchSize?, maxBatches?, … })`.
+  - `src/lib/email/deliver.ts` (`server-only`): `type DeliveryStats = { claimed, sent, failed, skipped }`, `deliverOutbox({ limit?, admin?, send? }) → Promise<DeliveryStats>` (el DTSTAMP del .ics es el `created_at` de la fila; `SendResult` admite `duplicate: true` = ya enviado) (nunca lanza) y `drainOutbox({ batchSize?, maxBatches?, … })`.
 
 Lee antes `src/lib/email/send.ts`, su prueba y `src/lib/supabase/admin.ts`; comprueba en `node_modules/resend/dist/index.d.mts` que `emails.send(payload, { idempotencyKey })` y `Attachment.contentType` existen (resend 6.39.0).
 
@@ -11689,7 +11689,7 @@ por:
 - [ ] **Step 2: Comprueba**
 
 Run: `pnpm test && pnpm lint && pnpm typecheck && NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`
-Expected: `Tests  896 passed (896)` (613 unitarias en 86 archivos + 283 de BD en 18 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
+Expected: `Tests  912 passed (912)` (628 unitarias en 86 archivos + 284 de BD en 18 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
 
 - [ ] **Step 3: Commit**
 
