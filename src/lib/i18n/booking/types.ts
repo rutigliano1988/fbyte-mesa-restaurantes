@@ -23,6 +23,7 @@ export const BOOKING_FIELD_ERRORS = [
   'phoneRequired',
   'phoneInvalid',
   'notesTooLong',
+  'notesInvalid',
   'privacyRequired',
   'partyInvalid',
   'pickDate',

@@ -61,6 +61,7 @@ export const fr: BookingMessages = {
     phoneRequired: 'Indiquez un numéro de téléphone.',
     phoneInvalid: 'Ce numéro ne semble pas correct. S’il n’est pas espagnol, commencez par + et l’indicatif.',
     notesTooLong: '500 caractères maximum.',
+    notesInvalid: 'Les notes ne peuvent pas contenir de caractères de contrôle.',
     privacyRequired: 'Pour réserver, vous devez accepter les informations sur la confidentialité.',
     partyInvalid: 'Choisissez le nombre de personnes.',
     pickDate: 'Choisissez un jour.',

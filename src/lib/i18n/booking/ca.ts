@@ -62,6 +62,7 @@ export const ca: BookingMessages = {
     phoneRequired: 'Escriu un telèfon de contacte.',
     phoneInvalid: 'Aquest telèfon no sembla correcte. Si és de fora, comença per + i el prefix.',
     notesTooLong: 'Com a màxim 500 caràcters.',
+    notesInvalid: 'Les notes no poden portar caràcters de control.',
     privacyRequired: 'Per reservar has d’acceptar la informació de privadesa.',
     partyInvalid: 'Tria quantes persones sou.',
     pickDate: 'Tria un dia.',

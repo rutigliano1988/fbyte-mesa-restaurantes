@@ -62,6 +62,7 @@ export const es: BookingMessages = {
     phoneRequired: 'Escribe un teléfono de contacto.',
     phoneInvalid: 'Ese teléfono no parece correcto. Si es de fuera, empieza por + y el prefijo.',
     notesTooLong: 'Como mucho 500 caracteres.',
+    notesInvalid: 'Las notas no pueden llevar caracteres de control.',
     privacyRequired: 'Para reservar tienes que aceptar la información de privacidad.',
     partyInvalid: 'Elige cuántas personas sois.',
     pickDate: 'Elige un día.',
