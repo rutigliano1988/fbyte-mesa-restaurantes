@@ -5,7 +5,7 @@ import { after } from 'next/server';
 import { getPublicBookingDay } from '@/lib/booking/data';
 import { bookingError } from '@/lib/booking/errors';
 import { isGroupRequest, nearestAlternatives, onlineSlots, type OnlineSlot, type SlotGroup } from '@/lib/booking/online';
-import { clientIpFrom, withinRateLimit, type RateLimitAction } from '@/lib/booking/rate-limit';
+import { clientIpFrom, withinChangeLimit, withinRateLimit, type RateLimitAction } from '@/lib/booking/rate-limit';
 import {
   bookingRequestSchema,
   cancelRequestSchema,
@@ -118,8 +118,13 @@ export async function createOnlineBooking(input: BookingRequest): Promise<Bookin
       if (code !== 'slotTaken') return { ok: false, error: code };
       return { ok: false, error: code, alternatives: await alternativesFor(d.slug, d.date, d.partySize, d.zoneId, Date.parse(d.startsAt), null) };
     }
+    const status = (data as { status?: string } | null)?.status;
+    if (status !== 'pending' && status !== 'confirmed') {
+      console.error('[booking.create] estado inesperado de la BD', status ?? 'sin estado');
+      return { ok: false, error: 'generic' };
+    }
     sendQueuedEmails();
-    return { ok: true, status: (data as { status?: string } | null)?.status === 'pending' ? 'pending' : 'confirmed', email: d.email };
+    return { ok: true, status, email: d.email };
   } catch (e) {
     console.error('[booking.create]', e instanceof Error ? e.message : 'error');
     return { ok: false, error: 'generic' };
@@ -134,6 +139,8 @@ export async function modifyOnlineBooking(input: ModifyRequest): Promise<ChangeR
   try {
     if (await limited('token', d.slug)) return { ok: false, error: 'tooMany' };
     const hash = tokenHash(d.token);
+    // Además del límite por IP: 5 modificaciones al día por reserva (cada cambio encola emails; cancelar no cuenta).
+    if (!(await withinChangeLimit(createAdminClient(), d.slug, hash))) return { ok: false, error: 'tooManyChanges' };
     const { data, error } = await createAdminClient().rpc('modify_public_reservation', {
       p_slug: d.slug,
       p_token_hash: hash,
@@ -146,8 +153,13 @@ export async function modifyOnlineBooking(input: ModifyRequest): Promise<ChangeR
       if (code !== 'slotTaken') return { ok: false, error: code };
       return { ok: false, error: code, alternatives: await alternativesFor(d.slug, d.date, d.partySize, d.zoneId, Date.parse(d.startsAt), hash) };
     }
+    const status = (data as { status?: string } | null)?.status;
+    if (status !== 'pending' && status !== 'confirmed') {
+      console.error('[booking.modify] estado inesperado de la BD', status ?? 'sin estado');
+      return { ok: false, error: 'generic' };
+    }
     sendQueuedEmails();
-    return { ok: true, status: (data as { status?: string } | null)?.status === 'pending' ? 'pending' : 'confirmed' };
+    return { ok: true, status };
   } catch (e) {
     console.error('[booking.modify]', e instanceof Error ? e.message : 'error');
     return { ok: false, error: 'generic' };

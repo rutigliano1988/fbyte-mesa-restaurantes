@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicBookingDay } from '@/lib/booking/online';
 import { DEFAULT_BOOKING_SETTINGS } from '@/lib/reservations/settings';
 
@@ -63,6 +63,8 @@ beforeEach(() => {
   getPublicBookingDay.mockReset();
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('alta online', () => {
   it('con Turnstile y dentro del límite: crea la reserva con id y huella de la app y envía los emails después', async () => {
     db({ data: { id: 'x', status: 'confirmed', table_ids: ['t'] }, error: null });
@@ -94,6 +96,40 @@ describe('alta online', () => {
     expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'turnstileMissing' });
     expect(rpc.mock.calls.some(([fn]) => fn === 'create_public_reservation')).toBe(false);
     expect(after).not.toHaveBeenCalled();
+  });
+
+  it('orden del alta: el límite de intentos va antes que Turnstile y, si salta, Turnstile ni se llama', async () => {
+    db({ data: null, error: null }, false);
+    await createOnlineBooking(request);
+    expect(verifyTurnstile).not.toHaveBeenCalled();
+
+    rpc.mockReset();
+    db({ data: null, error: null });
+    verifyTurnstile.mockResolvedValueOnce('failed' as never);
+    expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'turnstile' });
+    const hitIndex = rpc.mock.calls.findIndex(([fn]) => fn === 'hit_rate_limit');
+    expect(hitIndex).toBeGreaterThanOrEqual(0);
+    expect(rpc.mock.invocationCallOrder[hitIndex]).toBeLessThan(verifyTurnstile.mock.invocationCallOrder[0]);
+  });
+
+  it('si after() lanza, la reserva sigue siendo correcta', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    after.mockImplementation(() => {
+      throw new Error('sin contexto');
+    });
+    db({ data: { id: 'x', status: 'confirmed', table_ids: ['t'] }, error: null });
+    expect(await createOnlineBooking(request)).toEqual({ ok: true, status: 'confirmed', email: 'ana@example.com' });
+    expect(log).toHaveBeenCalledWith('[booking.after]', 'Error');
+  });
+
+  it('un estado inesperado de la BD no se toma por confirmado: generic y se registra sin datos personales', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    db({ data: { id: 'x', status: 'cancelled' }, error: null });
+    expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'generic' });
+    db({ data: null, error: null });
+    expect(await createOnlineBooking(request)).toEqual({ ok: false, error: 'generic' });
+    expect(after).not.toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/ana@example|612345678|203\.0\.113/i);
   });
 
   it('hora recién ocupada: SLOT_TAKEN con las horas libres más cercanas', async () => {
@@ -148,9 +184,87 @@ describe('modificar y cancelar con el token', () => {
     expect(await cancelOnlineBooking({ slug: 'la-taberna', token: 'corto' })).toEqual({ ok: false, error: 'generic' });
   });
 
+  it('si la hora se ocupa al modificar, las alternativas se piden con la huella para no contar la propia reserva', async () => {
+    db({ data: null, error: { message: 'SLOT_TAKEN' } });
+    getPublicBookingDay.mockResolvedValue(day);
+    const r = await modifyOnlineBooking(change);
+    expect(r).toMatchObject({ ok: false, error: 'slotTaken' });
+    expect(getPublicBookingDay).toHaveBeenCalledWith('la-taberna', '2030-06-14', tokenHash(TOKEN));
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('un estado inesperado de la BD al modificar: generic, sin emails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    db({ data: { status: 'no_show' }, error: null });
+    expect(await modifyOnlineBooking(change)).toEqual({ ok: false, error: 'generic' });
+    expect(after).not.toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN);
+  });
+
   it('cancelar dentro de plazo', async () => {
     db({ data: null, error: null });
     expect(await cancelOnlineBooking({ slug: 'la-taberna', token: TOKEN })).toEqual({ ok: true });
     expect(after).toHaveBeenCalledOnce();
+  });
+});
+
+describe('límite de modificaciones por reserva (5 al día)', () => {
+  const change = { slug: 'la-taberna', token: TOKEN, date: '2030-06-14', partySize: 3, startsAt: START, zoneId: null };
+  const changeKeys = () => rpc.mock.calls.filter(([fn, a]) => fn === 'hit_rate_limit' && String(a.p_key).startsWith('change:')).map(([, a]) => a);
+
+  /** hit_rate_limit con contadores de verdad: dice que no al pasar de p_max_hits. */
+  function counting() {
+    const hits = new Map<string, number>();
+    rpc.mockImplementation(async (fn, args) => {
+      if (fn !== 'hit_rate_limit') return { data: { status: 'confirmed', table_ids: [] }, error: null };
+      const n = (hits.get(String(args.p_key)) ?? 0) + 1;
+      hits.set(String(args.p_key), n);
+      return { data: n <= Number(args.p_max_hits), error: null };
+    });
+  }
+
+  it('el sexto intento del mismo token devuelve tooManyChanges sin llamar a la BD', async () => {
+    counting();
+    for (let i = 0; i < 5; i++) expect(await modifyOnlineBooking(change)).toEqual({ ok: true, status: 'confirmed' });
+    expect(await modifyOnlineBooking(change)).toEqual({ ok: false, error: 'tooManyChanges' });
+    expect(rpc.mock.calls.filter(([fn]) => fn === 'modify_public_reservation')).toHaveLength(5);
+    expect(after).toHaveBeenCalledTimes(5);
+  });
+
+  it('clave change:<slug>:<huella secreta>, de 5 al día; no contiene el token ni su huella', async () => {
+    counting();
+    await modifyOnlineBooking(change);
+    const [hit] = changeKeys();
+    expect(hit).toMatchObject({ p_max_hits: 5, p_window_seconds: 86_400 });
+    expect(hit.p_key).toMatch(/^change:la-taberna:[0-9a-f]{32}$/);
+    const raw = tokenHash(TOKEN);
+    expect(hit.p_key).not.toContain(TOKEN);
+    expect(hit.p_key).not.toContain(raw);
+    expect(hit.p_key).not.toContain(raw.slice(0, 32));
+  });
+
+  it('con el límite por IP superado ni se cuenta el cambio', async () => {
+    db({ data: null, error: null }, false);
+    expect(await modifyOnlineBooking(change)).toEqual({ ok: false, error: 'tooMany' });
+    expect(changeKeys()).toHaveLength(0);
+  });
+
+  it('cancelar no tiene este límite: ni lo consulta, aunque ya esté agotado', async () => {
+    counting();
+    for (let i = 0; i < 6; i++) await modifyOnlineBooking(change);
+    rpc.mockClear();
+    counting();
+    expect(await cancelOnlineBooking({ slug: 'la-taberna', token: TOKEN })).toEqual({ ok: true });
+    expect(changeKeys()).toHaveLength(0);
+  });
+
+  it('si la BD falla al comprobarlo, deja pasar y lo registra', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    rpc.mockImplementation(async (fn, args) => {
+      if (fn === 'hit_rate_limit') return String(args.p_key).startsWith('change:') ? { data: null, error: { message: 'boom', code: 'XX000' } as never } : { data: true, error: null };
+      return { data: { status: 'confirmed', table_ids: [] }, error: null };
+    });
+    expect(await modifyOnlineBooking(change)).toEqual({ ok: true, status: 'confirmed' });
+    expect(log).toHaveBeenCalledWith('[rate-limit] no se pudo comprobar', 'change', 'XX000');
   });
 });

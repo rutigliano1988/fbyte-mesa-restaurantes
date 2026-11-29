@@ -49,6 +49,7 @@ export const it: BookingMessages = {
     unavailable: 'Quell’orario non si può più prenotare. Scegline un altro.',
     changeClosed: 'Non si può più modificare né annullare online.',
     tooMany: 'Hai fatto troppi tentativi. Aspetta qualche minuto e riprova.',
+    tooManyChanges: 'Hai fatto troppe modifiche oggi a questa prenotazione. Se devi cambiare qualcos’altro, chiama il ristorante.',
     turnstile: 'Non siamo riusciti a verificare che tu non sia un robot. Riprova.',
     turnstileMissing: 'Al momento non si può prenotare online. Chiama il ristorante, per favore.',
     bookingClosed: 'Questo ristorante al momento non accetta prenotazioni online.',

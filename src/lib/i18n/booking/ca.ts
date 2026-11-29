@@ -49,6 +49,7 @@ export const ca: BookingMessages = {
     unavailable: 'Aquesta hora ja no es pot reservar. Tria’n una altra.',
     changeClosed: 'Ja no es pot canviar ni cancel·lar en línia.',
     tooMany: 'Has fet massa intents. Espera uns minuts i torna-ho a provar.',
+    tooManyChanges: 'Has fet massa canvis avui en aquesta reserva. Si necessites canviar alguna cosa més, truca al restaurant.',
     turnstile: 'No hem pogut comprovar que no ets un robot. Torna-ho a provar.',
     turnstileMissing: 'Ara mateix no es pot reservar en línia. Truca al restaurant, si us plau.',
     bookingClosed: 'Aquest restaurant no accepta reserves en línia ara mateix.',

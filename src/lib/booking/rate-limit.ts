@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isIP } from 'node:net';
-import { ipFingerprint } from './token';
+import { ipFingerprint, secretFingerprint } from './token';
 
 /** Límites de la decisión 13 (y uno generoso para consultar horas libres). */
 export const RATE_LIMITS = {
@@ -15,6 +15,9 @@ export const RATE_LIMITS = {
   /** Pedir las horas libres de un día: 120 cada 10 min. */
   slots: [{ name: 'slots', max: 120, windowSeconds: 600 }],
 } as const;
+
+/** Cambios de una misma reserva desde su enlace: 5 al día (cancelar no cuenta). */
+export const CHANGE_LIMIT = { max: 5, windowSeconds: 86_400 } as const;
 
 export type RateLimitAction = keyof typeof RATE_LIMITS;
 
@@ -60,8 +63,20 @@ export function rateLimitSubject(ip: string): string {
  * operación de después fallará igual y no queremos un «demasiados intentos» falso.
  */
 export async function withinRateLimit(admin: SupabaseClient, action: RateLimitAction, slug: string, ip: string): Promise<boolean> {
+  return hitAll(admin, action, rateLimitKeys(action, slug, ipFingerprint(rateLimitSubject(ip))));
+}
+
+/**
+ * Suma una modificación a la reserva del enlace (`change:<restaurante>:<huella secreta de la huella del token>`) y dice
+ * si sigue dentro de las 5 al día. Mismo criterio que `withinRateLimit` si la BD falla.
+ */
+export async function withinChangeLimit(admin: SupabaseClient, slug: string, hash: string): Promise<boolean> {
+  return hitAll(admin, 'change', [{ key: `change:${slug}:${secretFingerprint(hash)}`, ...CHANGE_LIMIT }]);
+}
+
+async function hitAll(admin: SupabaseClient, action: string, limits: { key: string; max: number; windowSeconds: number }[]): Promise<boolean> {
   let ok = true;
-  for (const l of rateLimitKeys(action, slug, ipFingerprint(rateLimitSubject(ip)))) {
+  for (const l of limits) {
     const { data, error } = await admin.rpc('hit_rate_limit', { p_key: l.key, p_max_hits: l.max, p_window_seconds: l.windowSeconds });
     if (error) {
       console.error('[rate-limit] no se pudo comprobar', action, error.code ?? 'unknown');

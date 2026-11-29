@@ -48,6 +48,7 @@ export const fr: BookingMessages = {
     unavailable: 'Cet horaire ne peut plus être réservé. Choisissez-en un autre.',
     changeClosed: 'Cette réservation ne peut plus être modifiée ni annulée en ligne.',
     tooMany: 'Vous avez fait trop de tentatives. Attendez quelques minutes et réessayez.',
+    tooManyChanges: 'Vous avez effectué trop de modifications aujourd’hui sur cette réservation. Si vous devez modifier autre chose, appelez le restaurant.',
     turnstile: 'Nous n’avons pas pu vérifier que vous n’êtes pas un robot. Réessayez.',
     turnstileMissing: 'La réservation en ligne n’est pas disponible pour le moment. Appelez le restaurant, s’il vous plaît.',
     bookingClosed: 'Ce restaurant n’accepte pas de réservations en ligne pour le moment.',

@@ -36,7 +36,12 @@ export function manageUrl(site: string, slug: string, token: string, locale: str
   return `${site}/${slug}/reserva/${token}?lang=${locale}`;
 }
 
-/** Huella de la IP para el límite de intentos (la IP nunca se guarda): sha256(secreto + IP). */
+/** Huella con secreto para las claves del límite de intentos (el dato en claro nunca se guarda): sha256(secreto + dato). */
+export function secretFingerprint(value: string): string {
+  return createHash('sha256').update(`${manageTokenSecret()}${value}`).digest('hex').slice(0, 32);
+}
+
+/** Huella de la IP para el límite de intentos (la IP nunca se guarda). */
 export function ipFingerprint(ip: string): string {
-  return createHash('sha256').update(`${manageTokenSecret()}${ip}`).digest('hex').slice(0, 32);
+  return secretFingerprint(ip);
 }

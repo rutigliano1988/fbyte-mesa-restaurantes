@@ -48,6 +48,7 @@ export const en: BookingMessages = {
     unavailable: 'That time can no longer be booked. Choose another one.',
     changeClosed: 'This booking can no longer be changed or cancelled online.',
     tooMany: 'You’ve tried too many times. Wait a few minutes and try again.',
+    tooManyChanges: 'You’ve made too many changes to this booking today. If you need to change anything else, please call the restaurant.',
     turnstile: 'We couldn’t check that you’re not a robot. Please try again.',
     turnstileMissing: 'Online booking isn’t available right now. Please call the restaurant.',
     bookingClosed: 'This restaurant isn’t taking online bookings right now.',

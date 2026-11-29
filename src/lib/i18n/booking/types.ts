@@ -7,6 +7,7 @@ export const BOOKING_ERRORS = [
   'unavailable',
   'changeClosed',
   'tooMany',
+  'tooManyChanges',
   'turnstile',
   'turnstileMissing',
   'bookingClosed',

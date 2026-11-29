@@ -50,6 +50,7 @@ describe('textos de la reserva online', () => {
     const es = getBookingMessages('es');
     expect(es.errors.slotTaken).toBe('Vaya, esa hora se acaba de ocupar. Te enseño las más cercanas.');
     expect(es.errors.tooMany).toBe('Has hecho demasiados intentos. Espera unos minutos y vuelve a probar.');
+    expect(es.errors.tooManyChanges).toBe('Has hecho demasiados cambios hoy en esta reserva. Si necesitas cambiar algo más, llama al restaurante.');
     expect(es.errors.turnstile).toBe('No hemos podido comprobar que no eres un robot. Vuelve a intentarlo.');
     expect(es.groupNotice(8)).toBe('Para grupos de más de 8 personas enviamos una solicitud al restaurante.');
     expect(es.emailSent('ana@example.com')).toBe('Te hemos enviado un email a ana@example.com.');
