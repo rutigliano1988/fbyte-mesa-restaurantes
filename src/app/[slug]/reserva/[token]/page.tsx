@@ -101,7 +101,8 @@ export default async function ManageBookingPage({ params, searchParams }: Props)
     hasDays: !!(day && ownDay && serviceDate),
     openDatesCount: dates.length,
   });
-  const callText = r.phone ? m.callToChange(formatPhone(r.phone)) : m.contactToChange;
+  // Sin número en el texto: el teléfono sale una sola vez, como enlace tel:.
+  const callText = m.contactToChange;
   const untilDate = formatLongDate(reservation.changeUntilMs, locale, tz, false);
   const untilTime = formatTime(reservation.changeUntilMs, tz);
   const rows: [string, string][] = [
