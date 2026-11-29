@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SAMPLE_OUTBOX_DATA } from './fixtures';
 
@@ -41,6 +41,11 @@ function fakeAdmin(rows: Row[], data: Record<string, unknown>, failing: string[]
 }
 
 const withHash = (hash: string | null) => ({ ...SAMPLE_OUTBOX_DATA, reservation: { ...SAMPLE_OUTBOX_DATA.reservation, manage_token_hash: hash } });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('deliverOutbox', () => {
   it('envía con el remitente del restaurante, la clave de idempotencia y el enlace del comensal; marca enviado', async () => {
@@ -128,10 +133,13 @@ describe('deliverOutbox', () => {
   });
 
   it('«ya enviado» (clave repetida): la fila se cierra como enviada, sin id de proveedor, no como fallo', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
     const send = vi.fn(async () => ({ ok: true as const, duplicate: true as const }));
     expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 1, sent: 1, failed: 0, skipped: 0 });
     expect(calls.at(-1)).toEqual({ fn: 'finish_outbox', args: { p_id: 'o1', p_ok: true, p_provider_id: null, p_error: null, p_attempts: 1 } });
+    expect(warn).toHaveBeenCalledWith('[email] el email ya estaba enviado', { outbox: 'o1', error: 'DUPLICATE' });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('ana@example.com');
   });
 
   it('RATE_LIMIT y CONCURRENT se anotan como fallo (se reintentan) con su código', async () => {
@@ -180,21 +188,31 @@ describe('deliverOutbox', () => {
     expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
   });
 
-  it('si el enlace no se puede generar (CONFIG): se corta el lote y las filas quedan sin cerrar', async () => {
+  it('sin MANAGE_TOKEN_SECRET válido (CONFIG): no se reclama nada, así que toda fila reclamada acaba cerrada', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('MANAGE_TOKEN_SECRET', 'corto');
     const { admin, calls } = fakeAdmin([row('o1'), row('o2')], { o1: withHash('a'.repeat(64)), o2: withHash(null) });
     const send = vi.fn(async () => ({ ok: true as const }));
-    const stats = await deliverOutbox({ admin, send });
-    expect(stats).toEqual({ claimed: 2, sent: 0, failed: 0, skipped: 0 });
+    expect(await deliverOutbox({ admin, send })).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(calls).toEqual([]);
     expect(send).not.toHaveBeenCalled();
-    expect(calls.map((c) => c.fn)).not.toContain('finish_outbox');
-    expect(calls.map((c) => c.fn)).not.toContain('skip_outbox');
     expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
   });
 
-  it('un aviso al restaurante: en castellano, sin .ics, con el contacto de la reserva de reply-to y sin tocar el secreto del enlace', async () => {
-    vi.stubEnv('MANAGE_TOKEN_SECRET', 'corto');
+  it('con el envío por defecto y sin RESEND_API_KEY en producción (CONFIG): no se reclama nada', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('RESEND_API_KEY', '');
+    const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
+    expect(await deliverOutbox({ admin })).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(calls).toEqual([]);
+    expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
+    // Con un send propio (pruebas) no hace falta la clave.
+    const send = vi.fn(async () => ({ ok: true as const }));
+    expect((await deliverOutbox({ admin, send })).sent).toBe(1);
+  });
+
+  it('un aviso al restaurante: sin .ics, con el contacto de la reserva de reply-to y sin enlace del comensal', async () => {
     const data = {
       ...SAMPLE_OUTBOX_DATA,
       kind: 'restaurant_new',
