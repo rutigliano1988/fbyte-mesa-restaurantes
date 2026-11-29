@@ -70,7 +70,10 @@ describe('variables del Hito 4B (se leen al usarlas)', () => {
     vi.stubEnv('MANAGE_TOKEN_SECRET', 'x'.repeat(32));
     expect(manageTokenSecret()).toBe('x'.repeat(32));
     vi.stubEnv('MANAGE_TOKEN_SECRET', '');
+    // Con VERCEL_ENV (production o preview) y sin secreto real, no hay valor de desarrollo.
     vi.stubEnv('VERCEL_ENV', 'production');
+    expect(() => manageTokenSecret()).toThrow(/MANAGE_TOKEN_SECRET/);
+    vi.stubEnv('VERCEL_ENV', 'preview');
     expect(() => manageTokenSecret()).toThrow(/MANAGE_TOKEN_SECRET/);
   });
 
@@ -84,17 +87,27 @@ describe('variables del Hito 4B (se leen al usarlas)', () => {
     expect(cronSecret()).toBe('c'.repeat(40));
   });
 
-  it('Turnstile: las del entorno; si faltan, las de prueba en desarrollo y ninguna en producción', async () => {
+  it('Turnstile: las del entorno; si faltan, las de prueba solo sin VERCEL_ENV y ninguna en production ni en preview', async () => {
     const { turnstileKeys, TURNSTILE_TEST_SECRET_KEY, TURNSTILE_TEST_SITE_KEY } = await import('./env');
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
     vi.stubEnv('TURNSTILE_SECRET_KEY', '');
-    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_ENV', undefined);
     expect(turnstileKeys()).toEqual({ siteKey: TURNSTILE_TEST_SITE_KEY, secretKey: TURNSTILE_TEST_SECRET_KEY });
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(turnstileKeys()).toBeNull();
     vi.stubEnv('VERCEL_ENV', 'production');
     expect(turnstileKeys()).toBeNull();
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '0x4AAA');
     vi.stubEnv('TURNSTILE_SECRET_KEY', '0x4BBB');
     expect(turnstileKeys()).toEqual({ siteKey: '0x4AAA', secretKey: '0x4BBB' });
+  });
+
+  it('importar env sin ninguna de las variables nuevas no lanza (el build no las necesita)', async () => {
+    for (const k of ['MANAGE_TOKEN_SECRET', 'CRON_SECRET', 'NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'RESERVATIONS_FROM_ADDRESS']) {
+      vi.stubEnv(k, undefined);
+    }
+    vi.resetModules();
+    await expect(import('@/lib/env')).resolves.toBeDefined();
   });
 
   it('RESERVATIONS_FROM_ADDRESS: por defecto reservas@fbytesolutions.com; si no es un email, error', async () => {

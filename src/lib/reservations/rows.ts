@@ -102,7 +102,7 @@ export function parseBookingDay(json: unknown): BookingDayData {
 
 /** A quién se escribe o se llama por esta reserva: su contacto y, lo que falte, el de la ficha del cliente. */
 export function reservationContact(r: Pick<PanelReservation, 'contactEmail' | 'contactPhone' | 'customer'>): { email: string | null; phone: string | null } {
-  return { email: r.contactEmail ?? r.customer?.email ?? null, phone: r.contactPhone ?? r.customer?.phone ?? null };
+  return { email: r.contactEmail || r.customer?.email || null, phone: r.contactPhone || r.customer?.phone || null };
 }
 
 export type ZoneRow = { id: string; name: string; position: number };

@@ -43,9 +43,6 @@ describe('parseBookingDay', () => {
       contactEmail: 'ana.reserva@example.com',
       contactPhone: null,
     });
-    // El contacto de la reserva y, lo que falte, el de la ficha.
-    expect(reservationContact(d.reservations[0])).toEqual({ email: 'ana.reserva@example.com', phone: '+34612345678' });
-    expect(reservationContact({ contactEmail: null, contactPhone: null, customer: null })).toEqual({ email: null, phone: null });
     expect(d.occupancy).toEqual([{ reservationId: 'r1', tableId: 't1', startMs: Date.parse('2030-06-14T19:00:00Z'), endMs: Date.parse('2030-06-14T20:30:00Z') }]);
     expect(d.blocks[0]).toMatchObject({ id: 'b1', tableId: null, reason: null });
   });
@@ -107,5 +104,22 @@ describe('filas de configuración', () => {
     expect(
       toExceptionConfigs([{ date_from: '2030-12-24', date_to: '2030-12-24', kind: 'custom', custom_services: [{ name: 'Gala', start_minute: 1260, end_minute: 1560 }] }]),
     ).toEqual([{ dateFrom: '2030-12-24', dateTo: '2030-12-24', kind: 'custom', customServices: [{ name: 'Gala', startMinute: 1260, endMinute: 1560 }] }]);
+  });
+});
+
+describe('reservationContact', () => {
+  const ficha = { id: 'c1', name: 'Ana', phone: '+34612345678', email: 'ana.ficha@example.com', tags: [], visitsCount: 0, noShowCount: 0, cancelCount: 0 };
+
+  it('usa el teléfono de la reserva si lo tiene', () => {
+    expect(reservationContact({ contactEmail: null, contactPhone: '+34699000111', customer: ficha }).phone).toBe('+34699000111');
+  });
+  it('si la reserva no tiene email, cae al de la ficha', () => {
+    expect(reservationContact({ contactEmail: null, contactPhone: '+34699000111', customer: ficha }).email).toBe('ana.ficha@example.com');
+  });
+  it('una cadena vacía cuenta como ausente y cae a la ficha', () => {
+    expect(reservationContact({ contactEmail: '', contactPhone: '', customer: ficha })).toEqual({ email: 'ana.ficha@example.com', phone: '+34612345678' });
+  });
+  it('sin contacto ni ficha, todo null', () => {
+    expect(reservationContact({ contactEmail: null, contactPhone: null, customer: null })).toEqual({ email: null, phone: null });
   });
 });
