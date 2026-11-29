@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { BRAND } from '@/config/brand';
 import { publicAccentTheme } from '@/lib/color';
+import { getBookingMessages } from '@/lib/i18n/booking';
 import type { Locale } from '@/lib/i18n/locales';
 import { getMessages } from '@/lib/i18n/messages';
 import { localeHref } from '@/lib/public/format';
@@ -33,9 +34,12 @@ export function PublicShell({
         {languagesInFooter && (
           <LanguageSwitcher enabled={restaurant.enabledLocales} locale={locale} path={path} label={m.language} className="mb-4 justify-center" />
         )}
-        <p>
+        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           <Link href={localeHref(`/${restaurant.slug}/aviso-legal`, locale)} className="hover:underline">
             {m.legalNotice}
+          </Link>
+          <Link href={localeHref(`/${restaurant.slug}/privacidad`, locale)} className="hover:underline">
+            {getBookingMessages(locale).privacyTitle}
           </Link>
         </p>
         <p className="mt-2">
