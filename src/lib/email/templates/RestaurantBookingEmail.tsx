@@ -39,15 +39,16 @@ const INTROS: Record<RestaurantEmailKind, string> = {
   restaurant_cancelled: 'El cliente ha cancelado su reserva desde el enlace de su email. La mesa vuelve a estar libre.',
 };
 
-function when(r: RestaurantEmailProps['reservation']): string {
-  return `${capitalize(formatLongDate(r.startMs, 'es', r.timeZone, false))} a las ${formatTime(r.startMs, r.timeZone)}`;
+function when(r: RestaurantEmailProps['reservation'], capitalized = true): string {
+  const day = formatLongDate(r.startMs, 'es', r.timeZone, false);
+  return `${capitalized ? capitalize(day) : day} a las ${formatTime(r.startMs, r.timeZone)}`;
 }
 
 /** «Nueva reserva online: Ana García, viernes, 14 de junio a las 21:00 (2 personas)». */
 export function restaurantEmailSubject(p: Pick<RestaurantEmailProps, 'kind' | 'reservation' | 'customer'>): string {
-  const who = p.customer?.name ?? 'Sin nombre';
+  const who = (p.customer?.name ?? 'Sin nombre').replace(/\p{Cc}/gu, ' ');
   const party = p.reservation.partySize === 1 ? '1 persona' : `${p.reservation.partySize} personas`;
-  return `${HEADINGS[p.kind]}: ${who}, ${when(p.reservation)} (${party})`;
+  return `${HEADINGS[p.kind]}: ${who}, ${when(p.reservation, false)} (${party})`;
 }
 
 const text = { fontSize: 16, lineHeight: '24px', margin: '0 0 12px' };

@@ -66,6 +66,61 @@ describe('emails al comensal', () => {
     expect(cancelled).not.toContain('Te adjuntamos la reserva');
   });
 
+  it('el logo fija solo la altura (sin width="64", que se deforma en Gmail y Outlook)', async () => {
+    const html = await render(<CustomerBookingEmail {...customerProps('customer_confirmed', 'es')} />);
+    const logo = /<img[^>]*logo\.webp[^>]*>/.exec(html)?.[0] ?? '';
+    expect(logo).toContain('height="64"');
+    expect(logo).not.toContain('width="64"');
+    expect(logo).not.toContain('object-fit');
+    expect(logo).toContain('width:auto');
+  });
+
+  it('el enlace en texto se parte si no cabe', async () => {
+    const html = await render(<CustomerBookingEmail {...customerProps('customer_confirmed', 'es')} />);
+    expect(html).toMatch(/word-break:break-all[^>]*>https:\/\/mesa\.test\/la-taberna\/reserva\/TOKEN/);
+  });
+
+  it('los caracteres de control del nombre del restaurante no llegan al asunto', () => {
+    const subject = customerEmailSubject('customer_confirmed', 'es', 'La\nTaberna\r\nBcc: x');
+    expect(subject).not.toMatch(/[\p{Cc}]/u);
+    expect(subject).toContain('La Taberna');
+  });
+
+  it('escapa el HTML del nombre, de las notas y del restaurante', async () => {
+    const props = customerProps('customer_confirmed', 'es');
+    const html = await render(
+      <CustomerBookingEmail
+        {...props}
+        restaurant={{ ...props.restaurant, name: '<script>alert(1)</script>' }}
+        reservation={{ ...props.reservation, customerName: '<b>x</b>', notes: '<script>x</script>' }}
+      />,
+    );
+    expect(html).not.toContain('<b>x</b>');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('con un acento naranja el botón lleva texto ink, nunca blanco', async () => {
+    const props = customerProps('customer_confirmed', 'es');
+    const html = await render(<CustomerBookingEmail {...props} restaurant={{ ...props.restaurant, accentColor: '#FF7A1A' }} />);
+    const button = /<a[^>]*>(?:(?!<\/a>)[\s\S])*Gestionar mi reserva/.exec(html)?.[0] ?? '';
+    expect(button).toContain('background-color:#FF7A1A');
+    expect(button).toContain('color:#0A1330');
+    expect(button.toLowerCase()).not.toContain('color:#ffffff');
+  });
+
+  it('sin enlace de gestión, sin logo y sin direcciones no salen esos bloques', async () => {
+    const props = customerProps('customer_confirmed', 'es');
+    const html = await render(
+      <CustomerBookingEmail {...props} manageUrl={null} restaurant={{ ...props.restaurant, logoUrl: null, directionsUrl: null }} />,
+    );
+    expect(html).not.toContain('Gestionar mi reserva');
+    expect(html).not.toContain('/reserva/TOKEN');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('Cómo llegar');
+  });
+
   it('una modificación que queda pendiente lo dice', async () => {
     const props = customerProps('customer_modified', 'es');
     const html = await render(<CustomerBookingEmail {...props} reservation={{ ...props.reservation, status: 'pending' }} />);
@@ -94,7 +149,24 @@ describe('avisos al restaurante', () => {
       expect(html, kind).toContain('https://mesa.test/panel/r1/reservas/res1');
       expect(html, kind).toContain('Abrir en el panel');
     }
-    expect(restaurantEmailSubject(props('restaurant_new'))).toBe('Nueva reserva online: Ana García, Viernes, 14 de junio a las 21:00 (2 personas)');
+    expect(restaurantEmailSubject(props('restaurant_new'))).toBe('Nueva reserva online: Ana García, viernes, 14 de junio a las 21:00 (2 personas)');
     expect(restaurantEmailSubject(props('restaurant_cancelled'))).toMatch(/^El cliente ha cancelado su reserva: Ana García/);
+  });
+
+  it('el asunto no lleva caracteres de control ni «Viernes» en mayúscula', () => {
+    const p = props('restaurant_new');
+    const subject = restaurantEmailSubject({ ...p, customer: { ...p.customer!, name: 'Ana\nBcc: x' } });
+    expect(subject).not.toMatch(/[\p{Cc}]/u);
+    expect(subject).toContain('Ana Bcc: x, viernes,');
+  });
+
+  it('escapa el HTML del cliente y de las notas', async () => {
+    const p = props('restaurant_new');
+    const html = await render(
+      <RestaurantBookingEmail {...p} reservation={{ ...p.reservation, notes: '<script>x</script>' }} customer={{ ...p.customer!, name: '<b>x</b>' }} />,
+    );
+    expect(html).not.toContain('<b>x</b>');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 });
