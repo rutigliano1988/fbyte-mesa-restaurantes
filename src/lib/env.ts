@@ -44,3 +44,54 @@ export function isProductionDeploy(): boolean {
 export function emailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
 }
+
+// Hito 4B ------------------------------------------------------------------------------------------------------
+// Se leen al usarlas (nunca en el build): así `pnpm build` no necesita ningún secreto.
+
+/** Solo para desarrollo y pruebas: en producción falta la variable y se avisa. */
+const DEV_MANAGE_TOKEN_SECRET = 'solo-desarrollo-no-usar-en-produccion-0123456789';
+
+/** Claves de prueba oficiales de Cloudflare Turnstile: siempre aprueban. */
+export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
+export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
+
+/**
+ * Secreto de los enlaces de los comensales (HMAC). Al menos 32 caracteres. En producción es obligatorio; en
+ * desarrollo, si falta, se usa uno fijo. Cambiarlo invalida todos los enlaces enviados.
+ */
+export function manageTokenSecret(): string {
+  const value = process.env.MANAGE_TOKEN_SECRET ?? '';
+  if (value.length >= 32) return value;
+  if (isProductionDeploy() || value !== '') {
+    throw new Error('Falta MANAGE_TOKEN_SECRET (o tiene menos de 32 caracteres). Revisa .env.example.');
+  }
+  return DEV_MANAGE_TOKEN_SECRET;
+}
+
+/** Clave con la que pg_cron llama a /api/cron/hourly. null si no está (la ruta responde 503). */
+export function cronSecret(): string | null {
+  const value = process.env.CRON_SECRET ?? '';
+  return value.length >= 32 ? value : null;
+}
+
+/**
+ * Claves de Turnstile. Con las dos variables, esas; sin ellas, en desarrollo, las de prueba de Cloudflare; en
+ * producción, null (el alta online se rechaza con un mensaje claro).
+ */
+export function turnstileKeys(): { siteKey: string; secretKey: string } | null {
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
+  const secretKey = process.env.TURNSTILE_SECRET_KEY ?? '';
+  if (siteKey && secretKey) return { siteKey, secretKey };
+  if (isProductionDeploy()) return null;
+  return { siteKey: TURNSTILE_TEST_SITE_KEY, secretKey: TURNSTILE_TEST_SECRET_KEY };
+}
+
+/** Remitente de los emails de reservas (el nombre visible se compone por restaurante). */
+export function reservationsFromAddress(): string {
+  const value = (process.env.RESERVATIONS_FROM_ADDRESS ?? '').trim();
+  if (value === '') return 'reservas@fbytesolutions.com';
+  if (!z.email().safeParse(value).success) {
+    throw new Error('RESERVATIONS_FROM_ADDRESS no es un email válido. Revisa .env.example.');
+  }
+  return value;
+}

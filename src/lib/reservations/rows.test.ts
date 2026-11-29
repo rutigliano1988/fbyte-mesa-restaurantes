@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBookingDay, toBookingSettings, toBookingTables, toExceptionConfigs, toServiceConfigs } from './rows';
+import { parseBookingDay, reservationContact, toBookingSettings, toBookingTables, toExceptionConfigs, toServiceConfigs } from './rows';
 import { DEFAULT_BOOKING_SETTINGS } from './settings';
 
 const day = {
@@ -17,6 +17,8 @@ const day = {
       created_at: '2030-06-01T10:00:00+00:00',
       table_ids: ['t1'],
       customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip', 'raro'], visits_count: 3, no_show_count: 1, cancel_count: 0 },
+      contact_email: 'ana.reserva@example.com',
+      contact_phone: null,
     },
   ],
   occupancy: [{ reservation_id: 'r1', table_id: 't1', starts_at: '2030-06-14T19:00:00+00:00', ends_at: '2030-06-14T20:30:00+00:00' }],
@@ -38,7 +40,12 @@ describe('parseBookingDay', () => {
       internalNotes: null,
       tableIds: ['t1'],
       customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip'], visitsCount: 3, noShowCount: 1, cancelCount: 0 },
+      contactEmail: 'ana.reserva@example.com',
+      contactPhone: null,
     });
+    // El contacto de la reserva y, lo que falte, el de la ficha.
+    expect(reservationContact(d.reservations[0])).toEqual({ email: 'ana.reserva@example.com', phone: '+34612345678' });
+    expect(reservationContact({ contactEmail: null, contactPhone: null, customer: null })).toEqual({ email: null, phone: null });
     expect(d.occupancy).toEqual([{ reservationId: 'r1', tableId: 't1', startMs: Date.parse('2030-06-14T19:00:00Z'), endMs: Date.parse('2030-06-14T20:30:00Z') }]);
     expect(d.blocks[0]).toMatchObject({ id: 'b1', tableId: null, reason: null });
   });
@@ -75,6 +82,9 @@ describe('filas de configuración', () => {
         max_online_party: 6,
         cancel_limit_hours: 24,
         auto_confirm: false,
+        online_enabled: false,
+        notify_restaurant: true,
+        notification_email: 'avisos@lataberna.es',
       }),
     ).toEqual({
       defaultDurationMin: 105,
@@ -84,6 +94,9 @@ describe('filas de configuración', () => {
       maxOnlineParty: 6,
       cancelLimitHours: 24,
       autoConfirm: false,
+      onlineEnabled: false,
+      notifyRestaurant: true,
+      notificationEmail: 'avisos@lataberna.es',
     });
   });
 

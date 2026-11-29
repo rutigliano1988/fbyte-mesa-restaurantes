@@ -9,6 +9,10 @@ export type BookingSettings = {
   maxOnlineParty: number;
   cancelLimitHours: number;
   autoConfirm: boolean;
+  /** Hito 4B: reserva desde la web, avisos al restaurante y su email (null = el email del local). */
+  onlineEnabled: boolean;
+  notifyRestaurant: boolean;
+  notificationEmail: string | null;
 };
 
 /** Si el restaurante aún no ha guardado sus ajustes (mismos valores por defecto que la tabla booking_settings). */
@@ -20,6 +24,9 @@ export const DEFAULT_BOOKING_SETTINGS: BookingSettings = {
   maxOnlineParty: 8,
   cancelLimitHours: 2,
   autoConfirm: true,
+  onlineEnabled: true,
+  notifyRestaurant: true,
+  notificationEmail: null,
 };
 
 /** Duraciones que se pueden elegir: de 30 min a 6 h, cada 15 min. */

@@ -17,6 +17,9 @@ export type PanelReservation = {
   internalNotes: string | null;
   tableIds: string[];
   customer: CustomerSummary | null;
+  /** Hito 4B: el email y el teléfono que se escribieron al reservar (null en las anteriores y en los walk-ins). */
+  contactEmail: string | null;
+  contactPhone: string | null;
 };
 
 export type BookingDayData = { reservations: PanelReservation[]; occupancy: Occupancy[]; blocks: BlockSpan[] };
@@ -56,6 +59,8 @@ const daySchema = z.object({
           cancel_count: int,
         })
         .nullable(),
+      contact_email: z.string().nullable(),
+      contact_phone: z.string().nullable(),
     }),
   ),
   occupancy: z.array(z.object({ reservation_id: z.string(), table_id: z.string(), starts_at: instant, ends_at: instant })),
@@ -87,10 +92,17 @@ export function parseBookingDay(json: unknown): BookingDayData {
         noShowCount: r.customer.no_show_count,
         cancelCount: r.customer.cancel_count,
       },
+      contactEmail: r.contact_email,
+      contactPhone: r.contact_phone,
     })),
     occupancy: d.occupancy.map((o) => ({ reservationId: o.reservation_id, tableId: o.table_id, startMs: o.starts_at, endMs: o.ends_at })),
     blocks: d.blocks.map((b) => ({ id: b.id, tableId: b.table_id, startMs: b.starts_at, endMs: b.ends_at, reason: b.reason })),
   };
+}
+
+/** A quién se escribe o se llama por esta reserva: su contacto y, lo que falte, el de la ficha del cliente. */
+export function reservationContact(r: Pick<PanelReservation, 'contactEmail' | 'contactPhone' | 'customer'>): { email: string | null; phone: string | null } {
+  return { email: r.contactEmail ?? r.customer?.email ?? null, phone: r.contactPhone ?? r.customer?.phone ?? null };
 }
 
 export type ZoneRow = { id: string; name: string; position: number };
@@ -136,6 +148,9 @@ export type SettingsRow = {
   max_online_party: number;
   cancel_limit_hours: number;
   auto_confirm: boolean;
+  online_enabled: boolean;
+  notify_restaurant: boolean;
+  notification_email: string | null;
 };
 
 /** Sin fila guardada, los valores por defecto. */
@@ -149,6 +164,9 @@ export function toBookingSettings(row: SettingsRow | null): BookingSettings {
     maxOnlineParty: row.max_online_party,
     cancelLimitHours: row.cancel_limit_hours,
     autoConfirm: row.auto_confirm,
+    onlineEnabled: row.online_enabled,
+    notifyRestaurant: row.notify_restaurant,
+    notificationEmail: row.notification_email,
   };
 }
 

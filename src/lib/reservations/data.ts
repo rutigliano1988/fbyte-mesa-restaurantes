@@ -43,7 +43,9 @@ export async function loadBookingConfig(supabase: SupabaseServerClient, restaura
       .order('name'),
     supabase
       .from('booking_settings')
-      .select('default_duration_min, duration_rules, min_advance_min, max_advance_days, max_online_party, cancel_limit_hours, auto_confirm')
+      .select(
+        'default_duration_min, duration_rules, min_advance_min, max_advance_days, max_online_party, cancel_limit_hours, auto_confirm, online_enabled, notify_restaurant, notification_email',
+      )
       .eq('restaurant_id', restaurantId)
       .maybeSingle(),
     supabase

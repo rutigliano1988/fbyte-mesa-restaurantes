@@ -43,7 +43,7 @@ export const STATUS_STYLES: Record<ReservationStatus, string> = {
 };
 
 export const SOURCE_LABELS_ES: Record<ReservationSource, string> = {
-  online: 'Web',
+  online: 'Online',
   phone: 'Teléfono',
   walk_in: 'Walk-in',
 };

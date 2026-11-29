@@ -4,7 +4,7 @@ import { ReservationActions } from '@/components/reservations/ReservationActions
 import { SOURCE_LABELS_ES } from '@/lib/reservations/codes';
 import { customerWarnings } from '@/lib/reservations/customers';
 import { formatPhoneDisplay } from '@/lib/reservations/phone';
-import type { PanelReservation } from '@/lib/reservations/rows';
+import { reservationContact, type PanelReservation } from '@/lib/reservations/rows';
 import { formatTime } from '@/lib/reservations/time';
 
 /** Nombre que se enseña: el del cliente o, en un walk-in sin datos, «Sin nombre». */
@@ -33,6 +33,7 @@ export function ReservationItem({
 }) {
   const time = formatTime(r.startMs, timeZone);
   const name = reservationName(r);
+  const { phone } = reservationContact(r);
   return (
     <li className="flex flex-col gap-3 rounded-[6px] border-2 border-ink/10 bg-white p-3 sm:flex-row sm:items-start">
       <p className="w-16 shrink-0 text-xl font-extrabold tabular-nums">{time}</p>
@@ -48,7 +49,7 @@ export function ReservationItem({
         </p>
         <p className="text-sm text-muted">
           {SOURCE_LABELS_ES[r.source]}
-          {r.customer?.phone && ` · ${formatPhoneDisplay(r.customer.phone)}`}
+          {phone && ` · ${formatPhoneDisplay(phone)}`}
         </p>
         {r.notes && (
           <p className="text-sm">

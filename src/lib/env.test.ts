@@ -57,3 +57,53 @@ it('emailConfigured depende de RESEND_API_KEY', async () => {
   vi.stubEnv('RESEND_API_KEY', 're_123');
   expect(emailConfigured()).toBe(true);
 });
+
+describe('variables del Hito 4B (se leen al usarlas)', () => {
+  it('MANAGE_TOKEN_SECRET: obligatoria en producción; en desarrollo hay una fija; corta, error', async () => {
+    const { manageTokenSecret } = await import('./env');
+    vi.stubEnv('VERCEL_ENV', undefined);
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('MANAGE_TOKEN_SECRET', '');
+    expect(manageTokenSecret().length).toBeGreaterThanOrEqual(32);
+    vi.stubEnv('MANAGE_TOKEN_SECRET', 'corta');
+    expect(() => manageTokenSecret()).toThrow(/MANAGE_TOKEN_SECRET/);
+    vi.stubEnv('MANAGE_TOKEN_SECRET', 'x'.repeat(32));
+    expect(manageTokenSecret()).toBe('x'.repeat(32));
+    vi.stubEnv('MANAGE_TOKEN_SECRET', '');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(() => manageTokenSecret()).toThrow(/MANAGE_TOKEN_SECRET/);
+  });
+
+  it('CRON_SECRET: null si falta o es corta', async () => {
+    const { cronSecret } = await import('./env');
+    vi.stubEnv('CRON_SECRET', '');
+    expect(cronSecret()).toBeNull();
+    vi.stubEnv('CRON_SECRET', 'corta');
+    expect(cronSecret()).toBeNull();
+    vi.stubEnv('CRON_SECRET', 'c'.repeat(40));
+    expect(cronSecret()).toBe('c'.repeat(40));
+  });
+
+  it('Turnstile: las del entorno; si faltan, las de prueba en desarrollo y ninguna en producción', async () => {
+    const { turnstileKeys, TURNSTILE_TEST_SECRET_KEY, TURNSTILE_TEST_SITE_KEY } = await import('./env');
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
+    vi.stubEnv('TURNSTILE_SECRET_KEY', '');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(turnstileKeys()).toEqual({ siteKey: TURNSTILE_TEST_SITE_KEY, secretKey: TURNSTILE_TEST_SECRET_KEY });
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(turnstileKeys()).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '0x4AAA');
+    vi.stubEnv('TURNSTILE_SECRET_KEY', '0x4BBB');
+    expect(turnstileKeys()).toEqual({ siteKey: '0x4AAA', secretKey: '0x4BBB' });
+  });
+
+  it('RESERVATIONS_FROM_ADDRESS: por defecto reservas@fbytesolutions.com; si no es un email, error', async () => {
+    const { reservationsFromAddress } = await import('./env');
+    vi.stubEnv('RESERVATIONS_FROM_ADDRESS', '');
+    expect(reservationsFromAddress()).toBe('reservas@fbytesolutions.com');
+    vi.stubEnv('RESERVATIONS_FROM_ADDRESS', 'reservas@mesa.example.com');
+    expect(reservationsFromAddress()).toBe('reservas@mesa.example.com');
+    vi.stubEnv('RESERVATIONS_FROM_ADDRESS', 'Mesa <x>');
+    expect(() => reservationsFromAddress()).toThrow(/RESERVATIONS_FROM_ADDRESS/);
+  });
+});

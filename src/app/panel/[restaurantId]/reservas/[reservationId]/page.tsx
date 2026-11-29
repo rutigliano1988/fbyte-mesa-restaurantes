@@ -15,6 +15,7 @@ import { customerWarnings } from '@/lib/reservations/customers';
 import { getBookingConfig, getBookingDay, getReservationStart } from '@/lib/reservations/data';
 import { serviceDateOf, servicesForDate } from '@/lib/reservations/day';
 import { formatPhoneDisplay } from '@/lib/reservations/phone';
+import { reservationContact } from '@/lib/reservations/rows';
 import { dateParam, formatDayEs, formatTime } from '@/lib/reservations/time';
 import { uuidSchema } from '@/lib/validation/schemas';
 
@@ -47,6 +48,8 @@ export default async function ReservationPage({
   const day = other ?? own;
   const tableNames = new Map(config.tables.map((t) => [t.id, t.name]));
   const name = reservationName(r);
+  // El contacto de esta reserva (lo que se escribió al reservar) y, lo que falte, el de la ficha.
+  const contact = reservationContact(r);
   const time = formatTime(r.startMs, tz);
   const base = `/panel/${restaurantId}/reservas`;
   const editable = isActiveStatus(r.status) && !ctx.readOnly;
@@ -81,8 +84,8 @@ export default async function ReservationPage({
         <SectionCard title="Cliente">
           <p>
             <strong>{r.customer.name}</strong>
-            {r.customer.phone && ` · ${formatPhoneDisplay(r.customer.phone)}`}
-            {r.customer.email && ` · ${r.customer.email}`}
+            {contact.phone && ` · ${formatPhoneDisplay(contact.phone)}`}
+            {contact.email && ` · ${contact.email}`}
           </p>
           <CustomerWarnings warnings={customerWarnings(r.customer)} />
         </SectionCard>
