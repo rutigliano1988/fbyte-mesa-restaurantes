@@ -60,6 +60,9 @@ describe('textos de la reserva online', () => {
     expect(es.emails.icsTitle('La Taberna')).toBe('Reserva en La Taberna');
     expect(es.partyOption(1)).toBe('1 persona');
     expect(es.partyOption(4)).toBe('4 personas');
+    expect(es.modifiedPendingNotice).toBe('Hemos guardado el cambio. El restaurante tiene que confirmarlo: te avisaremos por email.');
+    expect(es.nothingChanged).toBe('No has cambiado nada.');
+    expect(es.newTab).toBe('(se abre en una pestaña nueva)');
   });
 
   it('la hora «01:» lleva el artículo en singular (es, ca, it) y en alemán lleva «Uhr»', () => {

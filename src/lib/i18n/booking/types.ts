@@ -62,8 +62,12 @@ export type BookingMessages = {
   privacyInfo: (holder: string) => string;
   privacyAccept: string;
   privacyLink: string;
+  /** Texto oculto tras un enlace que abre otra pestaña. */
+  newTab: string;
   marketing: (restaurant: string) => string;
   securityCheck: string;
+  /** Volver a cargar la comprobación de seguridad si no ha cargado. */
+  retry: string;
   submit: string;
   submitRequest: string;
   sending: string;
@@ -97,6 +101,9 @@ export type BookingMessages = {
   cancelNo: string;
   cancelledNotice: string;
   modifiedNotice: string;
+  /** Tras modificar, si la reserva queda pendiente de que la confirme el restaurante. */
+  modifiedPendingNotice: string;
+  nothingChanged: string;
   callToChange: (phone: string) => string;
   contactToChange: string;
   notFoundTitle: string;
