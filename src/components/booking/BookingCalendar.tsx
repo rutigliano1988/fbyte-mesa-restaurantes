@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { addMonths, CALENDAR_KEYS, monthGrid, monthOf, moveDate, type CalendarKey } from '@/lib/booking/calendar';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { addMonths, calendarKey, monthGrid, monthOf, moveDate } from '@/lib/booking/calendar';
 import { formatIsoDate, formatMonth, weekdayNames } from '@/lib/booking/format';
 import type { BookingMessages } from '@/lib/i18n/booking';
 import type { Locale } from '@/lib/i18n/locales';
@@ -15,6 +15,10 @@ type Props = {
   min: string;
   max: string;
   selected: string | null;
+  /** id del error del día, asociado a los botones de los días. */
+  describedBy?: string;
+  /** Mientras se envía: ningún día se puede elegir (aria-disabled; siguen recibiendo el foco). */
+  busy?: boolean;
   onSelect: (date: string) => void;
 };
 
@@ -22,13 +26,13 @@ type Props = {
  * Calendario de un mes: los días cerrados o fuera de la antelación salen deshabilitados (aria-disabled, siguen
  * recibiendo el foco). Teclado: un único punto de tabulación; flechas, Inicio/Fin y Re Pág/Av Pág.
  */
-export function BookingCalendar({ locale, m, openDates, min, max, selected, onSelect }: Props) {
+export function BookingCalendar({ locale, m, openDates, min, max, selected, describedBy, busy = false, onSelect }: Props) {
   const open = useMemo(() => new Set(openDates), [openDates]);
   const [focus, setFocus] = useState(selected ?? openDates[0] ?? min);
   const month = monthOf(focus);
   const grid = useRef<HTMLTableElement>(null);
   const moveFocus = useRef(false);
-  const headingId = 'booking-calendar-month';
+  const headingId = useId();
   const short = useMemo(() => weekdayNames(locale, 'short'), [locale]);
   const long = useMemo(() => weekdayNames(locale, 'long'), [locale]);
 
@@ -39,10 +43,14 @@ export function BookingCalendar({ locale, m, openDates, min, max, selected, onSe
   }, [focus]);
 
   function onKeyDown(e: KeyboardEvent<HTMLTableElement>) {
-    if (!CALENDAR_KEYS.includes(e.key)) return;
+    const key = calendarKey(e);
+    if (!key) return;
     e.preventDefault();
+    const next = moveDate(focus, key, { min, max });
+    // En el borde (min, max) la tecla no mueve nada: el efecto no tiene que volver a enfocar.
+    if (next === focus) return;
     moveFocus.current = true;
-    setFocus(moveDate(focus, e.key as CalendarKey, { min, max }));
+    setFocus(next);
   }
 
   function goMonth(n: number) {
@@ -93,10 +101,11 @@ export function BookingCalendar({ locale, m, openDates, min, max, selected, onSe
                       data-date={date}
                       tabIndex={date === focus ? 0 : -1}
                       aria-pressed={isSelected}
-                      aria-disabled={!enabled || undefined}
+                      aria-disabled={!enabled || busy || undefined}
+                      aria-describedby={describedBy}
                       onClick={() => {
                         setFocus(date);
-                        if (enabled) onSelect(date);
+                        if (enabled && !busy) onSelect(date);
                       }}
                       className={
                         `h-11 w-full rounded-lg font-bold tabular-nums ${focusRing} ` +

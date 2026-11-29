@@ -6,11 +6,14 @@ export function SlotPicker({
   groups,
   selected,
   takenLabel,
+  describedBy,
   onSelect,
 }: {
   groups: readonly SlotGroup[];
   selected: number | null;
   takenLabel: string;
+  /** id del error de la hora, asociado a los botones de las horas. */
+  describedBy?: string;
   onSelect: (slot: OnlineSlot) => void;
 }) {
   return (
@@ -27,6 +30,7 @@ export function SlotPicker({
                   type="button"
                   aria-pressed={isSelected}
                   aria-disabled={!s.available || undefined}
+                  aria-describedby={describedBy}
                   onClick={() => s.available && onSelect(s)}
                   className={
                     `min-w-20 rounded-lg px-3 py-2 font-bold tabular-nums ${focusRing} ` +

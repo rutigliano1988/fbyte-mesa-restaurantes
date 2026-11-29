@@ -5,17 +5,22 @@ import { useRef, useState } from 'react';
 import { cancelOnlineBooking } from '@/lib/actions/booking';
 import { getBookingMessages } from '@/lib/i18n/booking';
 import type { Locale } from '@/lib/i18n/locales';
+import { useManageNotice } from './ManageNotice';
 import { outlineButton } from './styles';
 
-/** «Cancelar reserva» con confirmación en la propia página (sin diálogos del navegador). */
+/**
+ * «Cancelar reserva» con confirmación en la propia página (sin diálogos del navegador). Al cancelar, el aviso y el
+ * foco van al título de la página (ManageNotice): router.refresh() desmonta este componente.
+ */
 export function CancelBooking({ slug, token, locale }: { slug: string; token: string; locale: Locale }) {
   const m = getBookingMessages(locale);
   const router = useRouter();
+  const announce = useManageNotice();
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>({ text: '', error: false });
   const busy = useRef(false);
-  const yesRef = useRef<HTMLButtonElement>(null);
+  const noRef = useRef<HTMLButtonElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
 
   async function cancel() {
@@ -25,8 +30,9 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
     try {
       const res = await cancelOnlineBooking({ slug, token });
       if (res.ok) {
-        setMessage({ text: m.cancelledNotice, error: false });
         setAsking(false);
+        if (announce) announce(m.cancelledNotice);
+        else setMessage({ text: m.cancelledNotice, error: false });
         router.refresh();
       } else {
         setMessage({ text: m.errors[res.error], error: true });
@@ -48,12 +54,14 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
             {m.cancelQuestion}
           </p>
           <div className="flex flex-wrap gap-3">
-            <button ref={yesRef} type="button" onClick={() => void cancel()} aria-busy={pending} {...busyProps} className={`${outlineButton} border-red-700 text-red-800`}>
+            <button type="button" onClick={() => void cancel()} aria-busy={pending} {...busyProps} className={`${outlineButton} border-red-700 text-red-800`}>
               {m.cancelYes}
             </button>
             <button
+              ref={noRef}
               type="button"
               onClick={() => {
+                if (busy.current) return;
                 setAsking(false);
                 requestAnimationFrame(() => openRef.current?.focus());
               }}
@@ -72,7 +80,8 @@ export function CancelBooking({ slug, token, locale }: { slug: string; token: st
             onClick={() => {
               setAsking(true);
               setMessage({ text: '', error: false });
-              requestAnimationFrame(() => yesRef.current?.focus());
+              // El foco, en la opción que no destruye nada.
+              requestAnimationFrame(() => noRef.current?.focus());
             }}
             className={`${outlineButton} border-red-700 text-red-800`}
           >

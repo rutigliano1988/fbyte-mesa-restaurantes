@@ -1,14 +1,16 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useReducer, useRef, useState } from 'react';
 import { createOnlineBooking, loadSlots, modifyOnlineBooking, type SlotsResult } from '@/lib/actions/booking';
+import { failureText, firstInvalid, flowReducer, initialFlow, isUnchanged, modifiedText, submitErrors, zoneFor, type FlowField, type FlowInitial } from '@/lib/booking/flow';
 import { capitalize, formatIsoDate } from '@/lib/booking/format';
-import type { OnlineSlot, PublicZone, SlotGroup } from '@/lib/booking/online';
+import type { OnlineSlot, PublicZone } from '@/lib/booking/online';
 import { bookingDetailsSchema, fieldCodes } from '@/lib/booking/schemas';
-import { getBookingMessages, type BookingFieldError } from '@/lib/i18n/booking';
+import { getBookingMessages, type BookingError, type BookingFieldError } from '@/lib/i18n/booking';
 import type { Locale } from '@/lib/i18n/locales';
 import { BookingCalendar } from './BookingCalendar';
+import { useManageNotice } from './ManageNotice';
 import { PublicCheckbox, PublicInput, PublicTextArea } from './PublicFields';
 import { SlotPicker } from './SlotPicker';
 import { accentButton, inputClass } from './styles';
@@ -36,163 +38,205 @@ export type CreateFlowProps = Common & {
 export type ModifyFlowProps = Common & {
   mode: 'modify';
   token: string;
-  initial: { partySize: number; date: string; startMs: number; zoneId: string | null; groups: SlotGroup[] };
+  initial: FlowInitial;
 };
 
-type SlotsState = { status: 'idle' | 'loading' | 'ready' | 'error'; groups: SlotGroup[]; groupRequest: boolean };
 type Message = { text: string; error: boolean };
+type FieldErrors = Partial<Record<string, BookingFieldError>>;
+/** Lo que se envía: lo que enseña el resumen y con lo que se vuelven a pedir las horas si se ocupa. */
+type Sent = { party: number; date: string; slot: OnlineSlot; zoneId: string | null };
 
 const PARTY_OPTIONS = Array.from({ length: 50 }, (_, i) => i + 1);
+const FIELD_IDS: Record<Exclude<FlowField, 'date' | 'startsAt'>, string> = {
+  partySize: 'booking-party',
+  name: 'booking-name',
+  email: 'booking-email',
+  phone: 'booking-phone',
+  notes: 'booking-notes',
+  privacy: 'booking-privacy',
+};
+
+function detailErrors(details: unknown): FieldErrors {
+  const checked = bookingDetailsSchema.safeParse(details);
+  return checked.success ? {} : fieldCodes(checked.error);
+}
 
 /**
  * Reserva online y cambio con el enlace: personas → día → hora → zona → datos → resultado, en el idioma de la web.
  * Las horas las calcula el servidor (loadSlots); la BD lo vuelve a comprobar al guardar. Nunca lanza: los fallos se
- * enseñan en el idioma del comensal en una región aria-live siempre montada, y no se envía dos veces.
+ * enseñan en el idioma del comensal en una región aria-live siempre montada, y no se envía dos veces. El estado de
+ * lo elegido y de las horas vive en flowReducer (src/lib/booking/flow.ts): solo vale la última petición de horas.
  */
 export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
   const { slug, locale, zones, maxOnlineParty } = props;
   const m = getBookingMessages(locale);
   const router = useRouter();
-  const initial = props.mode === 'modify' ? props.initial : null;
-  const [party, setParty] = useState(initial?.partySize ?? 2);
-  const [date, setDate] = useState<string | null>(initial?.date ?? null);
-  const [zoneId, setZoneId] = useState<string | null>(initial?.zoneId ?? null);
-  // Al modificar, la hora actual queda elegida (si sigue ofreciéndose).
-  const [slot, setSlot] = useState<OnlineSlot | null>(
-    () => initial?.groups.flatMap((g) => g.slots).find((s) => s.startMs === initial.startMs && s.available) ?? null,
-  );
-  const [slots, setSlots] = useState<SlotsState>({ status: initial ? 'ready' : 'idle', groups: initial?.groups ?? [], groupRequest: (initial?.partySize ?? 2) > maxOnlineParty });
+  const announce = useManageNotice();
+  const [state, dispatch] = useReducer(flowReducer, props.mode === 'modify' ? props.initial : null, initialFlow);
   const [details, setDetails] = useState({ name: '', email: '', phone: '', notes: '', privacy: false, marketing: false });
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, BookingFieldError>>>({});
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [token, setToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<Message>({ text: '', error: false });
-  const [alternatives, setAlternatives] = useState<OnlineSlot[]>([]);
-  const [result, setResult] = useState<{ status: 'confirmed' | 'pending'; email: string } | null>(null);
+  const [result, setResult] = useState<{ status: 'confirmed' | 'pending'; email: string; summary: string } | null>(null);
   const seq = useRef(0);
+  const sayId = useRef(0);
   const busy = useRef(false);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const timeHeading = useRef<HTMLHeadingElement>(null);
+  const dateBox = useRef<HTMLDivElement>(null);
+  const timeBox = useRef<HTMLDivElement>(null);
 
+  const { party, date, zoneId, slot } = state;
   const group = party > maxOnlineParty;
   const fieldError = (key: string) => (fieldErrors[key] ? m.fields[fieldErrors[key] as BookingFieldError] : undefined);
 
-  /** Pide las horas libres (solo vale la última respuesta) y deja la hora elegida si sigue libre. */
-  async function refresh(next: { party: number; date: string | null; zoneId: string | null }) {
-    const id = ++seq.current;
-    setAlternatives([]);
-    if (!next.date) {
-      setSlots({ status: 'idle', groups: [], groupRequest: next.party > maxOnlineParty });
-      return;
-    }
-    setSlots((s) => ({ ...s, status: 'loading' }));
+  /** Pone el aviso; antes lo vacía, para que se vuelva a anunciar aunque sea el mismo texto. */
+  function say(text: string, error = false) {
+    const id = ++sayId.current;
+    setMessage({ text: '', error });
+    if (!text) return;
+    requestAnimationFrame(() => {
+      if (id === sayId.current) setMessage({ text, error });
+    });
+  }
+
+  /** Pide las horas de la petición `id`. Devuelve si la respuesta seguía vigente (si no, no se aplica nada). */
+  async function load(id: number, next: { party: number; date: string | null; zoneId: string | null }): Promise<boolean> {
+    if (!next.date) return id === seq.current;
     let res: SlotsResult;
     try {
-      res = await loadSlots({ slug, date: next.date, partySize: next.party, zoneId: next.zoneId, token: props.mode === 'modify' ? props.token : null });
+      res = await loadSlots({
+        slug,
+        date: next.date,
+        partySize: next.party,
+        zoneId: zoneFor(next.party, next.zoneId, maxOnlineParty),
+        token: props.mode === 'modify' ? props.token : null,
+      });
     } catch {
       res = { ok: false, error: 'generic' };
     }
-    if (id !== seq.current) return;
-    if (!res.ok) {
-      setSlots({ status: 'error', groups: [], groupRequest: false });
-      setMessage({ text: m.errors[res.error], error: true });
-      return;
+    if (id !== seq.current) return false;
+    if (res.ok) {
+      dispatch({ type: 'loaded', seq: id, groups: res.groups });
+    } else {
+      dispatch({ type: 'failed', seq: id });
+      say(m.errors[res.error], true);
     }
-    setSlots({ status: 'ready', groups: res.groups, groupRequest: res.groupRequest });
-    setSlot((current) => (current && res.groups.some((g) => g.slots.some((s) => s.startMs === current.startMs && s.available)) ? current : null));
+    return true;
   }
 
-  function change(patch: Partial<{ party: number; date: string; zoneId: string | null }>) {
-    const next = { party: patch.party ?? party, date: patch.date ?? date, zoneId: patch.zoneId !== undefined ? patch.zoneId : zoneId };
-    if (patch.party !== undefined) setParty(patch.party);
-    if (patch.date !== undefined) setDate(patch.date);
-    if (patch.zoneId !== undefined) setZoneId(patch.zoneId);
-    setMessage({ text: '', error: false });
-    void refresh(next);
+  function change(patch: { party?: number; date?: string; zoneId?: string | null }) {
+    // Mientras se envía, ni el día ni las personas ni la zona cambian (los controles están aria-disabled).
+    if (busy.current) return;
+    const id = ++seq.current;
+    dispatch({ type: 'change', seq: id, ...patch });
+    if (patch.date !== undefined) setFieldErrors((e) => ({ ...e, date: undefined }));
+    say('');
+    void load(id, { party: patch.party ?? party, date: patch.date ?? date, zoneId: patch.zoneId !== undefined ? patch.zoneId : zoneId });
   }
 
   function pickSlot(s: OnlineSlot) {
-    setSlot(s);
-    setAlternatives([]);
+    dispatch({ type: 'pick', slot: s });
     setFieldErrors((e) => ({ ...e, startsAt: undefined }));
+  }
+
+  /** Foco al campo con error, después de pintarlo (así se lee con su error). */
+  function focusField(field: FlowField) {
+    requestAnimationFrame(() => {
+      const target =
+        field === 'date'
+          ? dateBox.current?.querySelector<HTMLElement>('[data-date][tabindex="0"]')
+          : field === 'startsAt'
+            ? (timeBox.current?.querySelector<HTMLElement>('button[aria-pressed]:not([aria-disabled])') ?? timeHeading.current)
+            : document.getElementById(FIELD_IDS[field]);
+      target?.focus();
+    });
+  }
+
+  /** «Se acaba de ocupar»: vuelve a pedir el día, enseña las alternativas y, si sigue vigente, lleva el foco a «Hora». */
+  async function showAlternatives(alternatives: OnlineSlot[], sent: Sent) {
+    const id = ++seq.current;
+    dispatch({ type: 'taken', seq: id, alternatives });
+    if (await load(id, sent)) timeHeading.current?.focus();
+  }
+
+  function fail(error: BookingError, serverFields: FieldErrors | undefined, alternatives: OnlineSlot[] | undefined, sent: Sent) {
+    setFieldErrors(serverFields ?? {});
+    say(failureText(m, error, serverFields), true);
+    const first = serverFields ? firstInvalid(serverFields) : null;
+    if (first) focusField(first);
+    if (error === 'slotTaken') void showAlternatives(alternatives ?? [], sent);
   }
 
   async function submit() {
     if (busy.current) return;
-    const missing: Partial<Record<string, BookingFieldError>> = {};
-    if (!date) missing.date = 'pickDate';
-    if (!slot) missing.startsAt = 'pickTime';
-    let checked: ReturnType<typeof bookingDetailsSchema.safeParse> | null = null;
-    if (props.mode === 'create') {
-      checked = bookingDetailsSchema.safeParse(details);
-      if (!checked.success) Object.assign(missing, fieldCodes(checked.error));
+    const errors = submitErrors(state, props.mode === 'create' ? detailErrors(details) : {});
+    setFieldErrors(errors);
+    const first = firstInvalid(errors);
+    if (first || !state.date || !state.slot) {
+      say(first ? m.fields[errors[first] as BookingFieldError] : m.errors.generic, true);
+      if (first) focusField(first);
+      return;
     }
-    setFieldErrors(missing);
-    if (Object.keys(missing).length > 0 || !date || !slot) {
-      setMessage({ text: m.fields[Object.values(missing)[0] as BookingFieldError] ?? m.errors.generic, error: true });
+    // Instantánea de lo enviado: el resumen y las alternativas no dependen del estado vivo.
+    const sent: Sent = { party, date: state.date, slot: state.slot, zoneId: zoneFor(party, zoneId, maxOnlineParty) };
+    if (props.mode === 'modify' && isUnchanged(props.initial, { ...sent, startMs: sent.slot.startMs })) {
+      say(m.nothingChanged);
       return;
     }
     if (props.mode === 'create' && !token) {
-      setMessage({ text: props.siteKey ? m.errors.turnstile : m.errors.turnstileMissing, error: true });
+      say(props.siteKey ? m.errors.turnstile : m.errors.turnstileMissing, true);
       return;
     }
     busy.current = true;
     setPending(true);
-    setMessage({ text: m.sending, error: false });
+    say(m.sending);
     try {
-      const startsAt = new Date(slot.startMs).toISOString();
+      const startsAt = new Date(sent.slot.startMs).toISOString();
       if (props.mode === 'create') {
         const res = await createOnlineBooking({
           ...details,
           slug,
-          date,
-          partySize: party,
+          date: sent.date,
+          partySize: sent.party,
           startsAt,
-          zoneId,
+          zoneId: sent.zoneId,
           locale,
           turnstileToken: token ?? '',
         });
-        setResetKey((k) => k + 1);
         if (res.ok) {
-          setResult({ status: res.status, email: res.email });
-          setMessage({ text: '', error: false });
+          setResult({ status: res.status, email: res.email, summary: m.summary(capitalize(formatIsoDate(sent.date, locale)), sent.slot.label, m.partyOption(sent.party)) });
+          say('');
           requestAnimationFrame(() => resultHeading.current?.focus());
         } else {
-          setFieldErrors(res.fieldErrors ?? {});
-          setMessage({ text: m.errors[res.error], error: true });
-          if (res.error === 'slotTaken') {
-            setSlot(null);
-            setAlternatives(res.alternatives ?? []);
-            void refreshKeepAlternatives(res.alternatives ?? []);
-          }
+          fail(res.error, res.fieldErrors, res.alternatives, sent);
         }
       } else {
-        const res = await modifyOnlineBooking({ slug, token: props.token, date, partySize: party, startsAt, zoneId });
+        const res = await modifyOnlineBooking({ slug, token: props.token, date: sent.date, partySize: sent.party, startsAt, zoneId: sent.zoneId });
         if (res.ok) {
-          setMessage({ text: m.modifiedNotice, error: false });
+          // En la página del enlace, el aviso y el foco van a su título (router.refresh() puede desmontar este flujo).
+          const text = modifiedText(m, res.status);
+          if (announce) {
+            say('');
+            announce(text);
+          } else {
+            say(text);
+          }
           router.refresh();
         } else {
-          setMessage({ text: m.errors[res.error], error: true });
-          if (res.error === 'slotTaken') {
-            setSlot(null);
-            void refreshKeepAlternatives(res.alternatives ?? []);
-          }
+          fail(res.error, undefined, res.alternatives, sent);
         }
       }
     } catch {
-      setMessage({ text: m.errors.generic, error: true });
+      say(m.errors.generic, true);
     } finally {
       busy.current = false;
       setPending(false);
+      // Un token de Turnstile vale para un intento: se pide otro tras cada envío, también si la llamada lanza.
+      if (props.mode === 'create') setResetKey((k) => k + 1);
     }
-  }
-
-  /** Tras «se acaba de ocupar»: vuelve a pedir el día y enseña las alternativas. */
-  async function refreshKeepAlternatives(alts: OnlineSlot[]) {
-    await refresh({ party, date, zoneId });
-    setAlternatives(alts);
-    timeHeading.current?.focus();
   }
 
   if (result) {
@@ -201,15 +245,21 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
         <h2 id="booking-result" ref={resultHeading} tabIndex={-1} className="text-2xl font-extrabold outline-none">
           {result.status === 'confirmed' ? m.confirmedTitle : m.pendingTitle}
         </h2>
-        <p className="font-semibold">
-          {m.summary(capitalize(formatIsoDate(date ?? '', locale)), slot?.label ?? '', m.partyOption(party))}
-        </p>
+        <p className="font-semibold">{result.summary}</p>
         <p>{result.status === 'confirmed' ? m.confirmedText : m.pendingText}</p>
         <p>{m.emailSent(result.email)}</p>
       </section>
     );
   }
 
+  const timeStatus =
+    state.status === 'idle'
+      ? m.pickDayFirst
+      : state.status === 'loading'
+        ? m.loadingTimes
+        : state.status === 'ready' && !state.groups.some((g) => g.slots.some((s) => s.available))
+          ? m.noTimes
+          : '';
   const busyProps = pending ? { 'aria-disabled': true as const } : {};
 
   return (
@@ -225,23 +275,41 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
         <label htmlFor="booking-party" className="text-lg font-bold">
           {m.partyLabel}
         </label>
-        <select id="booking-party" value={party} onChange={(e) => change({ party: Number(e.target.value) })} className={`${inputClass} max-w-xs`}>
+        <select
+          id="booking-party"
+          value={party}
+          onChange={(e) => change({ party: Number(e.target.value) })}
+          {...busyProps}
+          className={`${inputClass} max-w-xs`}
+        >
           {PARTY_OPTIONS.map((n) => (
             <option key={n} value={n}>
               {m.partyOption(n)}
             </option>
           ))}
         </select>
-        <p className="text-sm text-neutral-700 empty:hidden" aria-live="polite">
+        <p className={group ? 'text-sm text-neutral-700' : 'sr-only'} aria-live="polite">
           {group ? m.groupNotice(maxOnlineParty) : ''}
         </p>
       </section>
 
-      <section className="flex flex-col gap-2" aria-labelledby="booking-date-label" aria-describedby={fieldError('date') ? 'booking-date-err' : undefined}>
+      <section className="flex flex-col gap-2" aria-labelledby="booking-date-label">
         <h2 id="booking-date-label" className="text-lg font-bold">
           {m.dateLabel}
         </h2>
-        <BookingCalendar locale={locale} m={m} openDates={props.openDates} min={props.minDate} max={props.maxDate} selected={date} onSelect={(d) => change({ date: d })} />
+        <div ref={dateBox}>
+          <BookingCalendar
+            locale={locale}
+            m={m}
+            openDates={props.openDates}
+            min={props.minDate}
+            max={props.maxDate}
+            selected={date}
+            describedBy={fieldError('date') ? 'booking-date-err' : undefined}
+            busy={pending}
+            onSelect={(d) => change({ date: d })}
+          />
+        </div>
         {fieldError('date') && (
           <p id="booking-date-err" className="text-sm font-medium text-red-700">
             {fieldError('date')}
@@ -249,27 +317,38 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
         )}
       </section>
 
-      <section className="flex flex-col gap-3" aria-labelledby="booking-time-label">
+      <section ref={timeBox} className="flex flex-col gap-3" aria-labelledby="booking-time-label">
         <h2 id="booking-time-label" ref={timeHeading} tabIndex={-1} className="text-lg font-bold outline-none">
           {m.timeLabel}
         </h2>
-        <p role="status" className="text-sm text-neutral-700 empty:hidden">
-          {slots.status === 'idle'
-            ? m.pickDayFirst
-            : slots.status === 'loading'
-              ? m.loadingTimes
-              : slots.status === 'ready' && !slots.groups.some((g) => g.slots.some((s) => s.available))
-                ? m.noTimes
-                : ''}
+        <p role="status" className={timeStatus ? 'text-sm text-neutral-700' : 'sr-only'}>
+          {timeStatus}
         </p>
-        {alternatives.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-lg border-2 border-[var(--accent)] p-3">
-            <p className="font-semibold">{m.alternatives}</p>
-            <SlotPicker groups={[{ serviceKey: 'alt', serviceName: '', slots: alternatives }]} selected={slot?.startMs ?? null} takenLabel={m.timeTaken} onSelect={pickSlot} />
+        {state.alternatives.length > 0 && (
+          <div className="rounded-lg border-2 border-[var(--accent)] p-3">
+            <SlotPicker
+              groups={[{ serviceKey: 'alt', serviceName: m.alternatives, slots: state.alternatives }]}
+              selected={slot?.startMs ?? null}
+              takenLabel={m.timeTaken}
+              describedBy={fieldError('startsAt') ? 'booking-time-err' : undefined}
+              onSelect={pickSlot}
+            />
           </div>
         )}
-        {slots.status === 'ready' && <SlotPicker groups={slots.groups} selected={slot?.startMs ?? null} takenLabel={m.timeTaken} onSelect={pickSlot} />}
-        {fieldError('startsAt') && <p className="text-sm font-medium text-red-700">{fieldError('startsAt')}</p>}
+        {state.status === 'ready' && (
+          <SlotPicker
+            groups={state.groups}
+            selected={slot?.startMs ?? null}
+            takenLabel={m.timeTaken}
+            describedBy={fieldError('startsAt') ? 'booking-time-err' : undefined}
+            onSelect={pickSlot}
+          />
+        )}
+        {fieldError('startsAt') && (
+          <p id="booking-time-err" className="text-sm font-medium text-red-700">
+            {fieldError('startsAt')}
+          </p>
+        )}
       </section>
 
       {zones.length > 1 && !group && (
@@ -277,7 +356,7 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
           <legend className="mb-1 text-lg font-bold">{m.zoneLabel}</legend>
           {[{ id: null, name: m.anyZone }, ...zones].map((z) => (
             <label key={z.id ?? 'any'} className="flex items-center gap-2">
-              <input type="radio" name="zone" checked={zoneId === z.id} onChange={() => change({ zoneId: z.id })} className="size-4 accent-neutral-900" />
+              <input type="radio" name="zone" checked={zoneId === z.id} onChange={() => change({ zoneId: z.id })} {...busyProps} className="size-4 accent-neutral-900" />
               <span>{z.name}</span>
             </label>
           ))}
@@ -298,13 +377,14 @@ export function BookingFlow(props: CreateFlowProps | ModifyFlowProps) {
               {m.privacyInfo(props.privacy.holder)}{' '}
               <a href={props.privacy.href} target="_blank" rel="noopener" className="font-semibold underline">
                 {m.privacyLink}
+                <span className="sr-only">{` ${m.newTab}`}</span>
               </a>
             </p>
             <PublicCheckbox id="booking-privacy" label={m.privacyAccept} checked={details.privacy} error={fieldError('privacy')} onChange={(v) => setDetails({ ...details, privacy: v })} />
           </div>
           <PublicCheckbox id="booking-marketing" label={m.marketing(props.restaurantName)} checked={details.marketing} onChange={(v) => setDetails({ ...details, marketing: v })} />
           {props.siteKey ? (
-            <TurnstileWidget siteKey={props.siteKey} locale={locale} label={m.securityCheck} resetKey={resetKey} onToken={setToken} />
+            <TurnstileWidget siteKey={props.siteKey} locale={locale} label={m.securityCheck} failedText={m.errors.turnstile} retryLabel={m.retry} resetKey={resetKey} onToken={setToken} />
           ) : (
             <p className="font-semibold text-red-700">{m.errors.turnstileMissing}</p>
           )}

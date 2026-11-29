@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, monthGrid, monthOf, moveDate } from './calendar';
+import { addMonths, calendarKey, monthGrid, monthOf, moveDate } from './calendar';
 
 describe('calendario', () => {
   it('meses: el de una fecha y sumar o restar', () => {
@@ -32,5 +32,16 @@ describe('calendario', () => {
     expect(moveDate('2026-12-31', 'PageDown', bounds)).toBe('2027-01-27');
     expect(moveDate('2027-01-15', 'PageUp', bounds)).toBe('2026-12-15');
     expect(moveDate('2026-11-29', 'ArrowUp', bounds)).toBe('2026-11-28');
+  });
+
+  it('teclas del calendario: solo las suyas y sin Alt, Ctrl ni Meta (esas son del navegador o del lector)', () => {
+    const key = (k: string, mods: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey', boolean>> = {}) =>
+      calendarKey({ key: k, altKey: false, ctrlKey: false, metaKey: false, ...mods });
+    expect(key('ArrowLeft')).toBe('ArrowLeft');
+    expect(key('PageDown')).toBe('PageDown');
+    expect(key('Enter')).toBeNull();
+    expect(key('ArrowLeft', { altKey: true })).toBeNull();
+    expect(key('Home', { ctrlKey: true })).toBeNull();
+    expect(key('ArrowRight', { metaKey: true })).toBeNull();
   });
 });

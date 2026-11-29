@@ -31,6 +31,12 @@ export function monthGrid(month: string): (string | null)[][] {
 export type CalendarKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'Home' | 'End' | 'PageUp' | 'PageDown';
 export const CALENDAR_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
 
+/** La tecla, si la maneja el calendario; con Alt, Ctrl o Meta, no (son atajos del navegador o del lector de pantalla). */
+export function calendarKey(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): CalendarKey | null {
+  if (e.altKey || e.ctrlKey || e.metaKey || !CALENDAR_KEYS.includes(e.key)) return null;
+  return e.key as CalendarKey;
+}
+
 /**
  * Teclado del calendario (patrón «date picker» de WAI-ARIA): flechas de día en día y de semana en semana, Inicio y Fin
  * al lunes y al domingo, Re Pág y Av Pág al mes anterior y siguiente (mismo día o el último del mes). Nunca sale de
