@@ -26,7 +26,7 @@
 - Toda página nueva bajo `src/app/panel/[restaurantId]/` llama a `requirePanelAccess(restaurantId, permiso)` (este hito no crea páginas nuevas del panel; las que cambian ya lo hacen). Las acciones del panel pasan por `runPanelAction()`; mesas y ajustes de reserva invalidan también la mini-web (el botón «Reservar» depende de ellos).
 - Next.js 16 no es el que conoces: antes de usar una API, lee su guía en `node_modules/next/dist/docs/` (cada tarea dice cuál: `after`, route handlers y su configuración, `next/script`, `generateMetadata` con `robots` y `referrer`). `params` y `searchParams` son promesas; `redirect`, `notFound` y `permanentRedirect` lanzan; `Date.now()` no se llama dentro de un componente (regla `react-hooks/purity`: los módulos puros reciben `nowMs` con valor por defecto). Un `route.ts` solo exporta métodos HTTP y configuración.
 - Secretos nuevos leídos **al usarlos** (`manageTokenSecret()`, `cronSecret()`, `turnstileKeys()`, `reservationsFromAddress()`): `pnpm build` no necesita ninguna variable nueva: `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`. Claves de prueba oficiales de Turnstile en desarrollo y pruebas: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (siempre aprueba) y `2x0000000000000000000000000000000AA` (siempre falla); en producción sin claves, el alta online se rechaza.
-- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **931** (647 unitarias en 86 archivos + 284 de BD en 18 archivos).
+- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **956** (672 unitarias en 88 archivos + 284 de BD en 18 archivos).
 - No hay claves reales de Supabase en el contenedor: **sin e2e**; al final hay una lista de comprobación manual para el usuario. Aplicar migraciones, crear el widget de Turnstile, los secretos (Vercel y Vault) y desplegar lo hace el controlador después, con confirmación del usuario (**primero las migraciones, luego el código**).
 - Fuera del Hito 4B (no se construye): pantalla de clientes, estadísticas, anonimización automática y el resto de textos legales (Hito 5); WhatsApp, lista de espera, señales o depósitos y reseñas (fase 2); pruebas e2e automáticas.
 - Commits pequeños, uno por paso de «Commit». Mensajes en castellano.
@@ -8185,6 +8185,7 @@ git commit -m "Reserva online: acciones públicas (horas, alta, modificar y canc
 
 > **Revisión (Tarea 14):** `fieldCodes` puede devolver también `notesInvalid`; no hace falta tocar nada aquí, porque el texto sale de `m.fields[código]` en los 6 idiomas. `marketing` y `notes` son opcionales en la entrada del esquema.
 
+> **Revisión (Tarea 17):** el código de `src/components/booking/` del repositorio manda sobre el de abajo. Cambios: el estado de lo elegido y de las horas pasa a un reductor puro (`src/lib/booking/flow.ts`, con prueba): cambiar de día quita la hora en el momento, un fallo de horas también, solo vale la última petición (`seq`) y no se envía sin las horas cargadas ni con una hora fuera de la lista vigente; mientras se envía, día, personas y zona `aria-disabled` sin efecto; el resumen usa lo enviado; Turnstile se reinicia en el `finally` y, si su script no carga, avisa y deja reintentar; foco al primer campo con error y alerta que se vacía antes de reanunciarse; errores del servidor por campo; modificar sin cambios no llama a la acción («No has cambiado nada.»); tras modificar, aviso de pendiente (`modifiedPendingNotice`); sin zona en los grupos; regiones vivas `sr-only` (nunca `empty:hidden`); errores de día y hora asociados a sus botones; alternativas en un `fieldset` con `legend`; aviso oculto `newTab` en el enlace de privacidad; `BookingHeader` con `alt=""`; `CancelBooking` con el foco en «No, mantenerla» y su clic bloqueado mientras se cancela; calendario sin Alt/Ctrl/Meta y con `useId()`; y `ManageNotice.tsx` (aviso y foco en el título de la página del enlace, ver Tarea 19). En el servidor, `createOnlineBooking` y `modifyOnlineBooking` comprueban que `startsAt` es del día de servicio `date` (si no, `unavailable`). Textos nuevos en los 6 idiomas: `newTab`, `retry`, `modifiedPendingNotice` y `nothingChanged`.
 
 **Files:**
 - Create: `src/components/booking/styles.ts`
@@ -9091,7 +9092,7 @@ git commit -m "Reserva online: componentes del flujo (calendario, horas, datos, 
 ### Task 18: Página /[slug]/reservar (y la informativa sin reserva online)
 
 **Files:**
-- Create: `src/components/booking/BookingHeader.tsx`
+- Ya existe (se creó con la Tarea 17): `src/components/booking/BookingHeader.tsx`; comprueba que es el de abajo
 - Create: `src/app/[slug]/reservar/page.tsx`
 
 **Interfaces:**
@@ -9104,27 +9105,25 @@ Lee antes `src/app/[slug]/aviso-legal/page.tsx` (redirecciones de slug antiguo y
 
 - [ ] **Step 1: Implementa**
 
-Crea `src/components/booking/BookingHeader.tsx`:
+`src/components/booking/BookingHeader.tsx` ya está en el repositorio (Tarea 17) con este código; el logo va dentro del enlace con `alt=""` (el nombre del enlace es el del restaurante):
 
 ````tsx
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Locale } from '@/lib/i18n/locales';
-import { getMessages } from '@/lib/i18n/messages';
 import { mediaUrl } from '@/lib/public/data';
 import { localeHref } from '@/lib/public/format';
 import type { PublicRestaurant } from '@/lib/public/restaurant-schema';
 
-/** Cabecera de las páginas de reserva: logo y nombre, que vuelven a la mini-web. */
+/** Cabecera de las páginas de reserva: logo y nombre, que vuelven a la mini-web (el logo es decorativo: alt vacío). */
 export function BookingHeader({ restaurant: r, locale }: { restaurant: PublicRestaurant; locale: Locale }) {
-  const m = getMessages(locale);
   return (
     <header className="border-b border-neutral-200">
       <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-4">
         <Link href={localeHref(`/${r.slug}`, locale)} className="flex items-center gap-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-neutral-900">
           {r.logoPath && (
             <span className="relative size-12 shrink-0 overflow-hidden rounded-xl border border-neutral-200 bg-white">
-              <Image src={mediaUrl(r.logoPath)} alt={m.logoAlt(r.name)} fill unoptimized sizes="48px" className="object-contain" />
+              <Image src={mediaUrl(r.logoPath)} alt="" fill unoptimized sizes="48px" className="object-contain" />
             </span>
           )}
           <span className="text-lg font-extrabold">{r.name}</span>
@@ -9245,7 +9244,7 @@ Expected: Sin errores.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add src/components/booking/BookingHeader.tsx 'src/app/[slug]/reservar/page.tsx'
+git add 'src/app/[slug]/reservar/page.tsx'
 git commit -m "Página pública de reservar"
 ```
 
@@ -9258,12 +9257,14 @@ git commit -m "Página pública de reservar"
 - Create: `src/app/[slug]/reserva/[token]/page.tsx`
 
 **Interfaces:**
-- Consumes: Tareas 7 (`isTokenShape`, `tokenHash`, `withinRateLimit`, `clientIpFrom`), 8 (`onlineSlots`, `openDates`, `formatLongDate`, `capitalize`), 15 (`getPublicReservation`, `getPublicBookingDay`), 17 (`BookingFlow`, `CancelBooking`, `accentButton`), 18 (`BookingHeader`); `serviceDateOf`, `directionsUrl`, `fullAddress`, `createAdminClient`.
+- Consumes: Tareas 7 (`isTokenShape`, `tokenHash`, `withinRateLimit`, `clientIpFrom`), 8 (`onlineSlots`, `openDates`, `formatLongDate`, `capitalize`), 15 (`getPublicReservation`, `getPublicBookingDay`), 17 (`BookingFlow`, `CancelBooking`, `ManageNoticeProvider`, `ManageTitle`, `accentButton`), 18 (`BookingHeader`); `serviceDateOf`, `directionsUrl`, `fullAddress`, `createAdminClient`.
 - Produces:
   - `src/lib/booking/status-style.ts`: `PUBLIC_STATUS_STYLES`.
-  - `src/app/[slug]/reserva/[token]/page.tsx`: `noindex`, `nofollow`, `referrer: 'no-referrer'`; estado (color y texto), datos, «Cómo llegar», «Cambiar la reserva» (mismo selector, sin contar la propia reserva), «Cancelar reserva» con confirmación; fuera de plazo, «Para cambiar algo, llama al restaurante: …»; token desconocido o de otro restaurante, «No encontramos esta reserva»; demasiados intentos, su aviso; al modificar, si salta el límite de 5 cambios al día por reserva (`tooManyChanges`), el selector enseña su texto («Has hecho demasiados cambios hoy en esta reserva. Si necesitas cambiar algo más, llama al restaurante.») como cualquier otro `BookingError`; cancelar no tiene ese límite.
+  - `src/app/[slug]/reserva/[token]/page.tsx`: `noindex`, `nofollow`, `referrer: 'no-referrer'`; estado (color y texto), datos, «Cómo llegar», «Cambiar la reserva» (mismo selector, sin contar la propia reserva), «Cancelar reserva» con confirmación; tras cancelar o modificar, el aviso («Reserva cancelada. Te hemos enviado un email.»; al modificar, «Cambios guardados…» o, si queda pendiente, «Hemos guardado el cambio. El restaurante tiene que confirmarlo: te avisaremos por email.») sale en la región de estado de `ManageTitle` y el foco va al título; fuera de plazo, «Para cambiar algo, llama al restaurante: …»; token desconocido o de otro restaurante, «No encontramos esta reserva»; demasiados intentos, su aviso; al modificar, si salta el límite de 5 cambios al día por reserva (`tooManyChanges`), el selector enseña su texto («Has hecho demasiados cambios hoy en esta reserva. Si necesitas cambiar algo más, llama al restaurante.») como cualquier otro `BookingError`; cancelar no tiene ese límite.
 
 Lee antes la decisión 14 y el apartado `robots` y `referrer` de `generate-metadata.md`.
+
+> **Revisión (Tarea 17):** `router.refresh()` desmonta lo que ya no se enseña (la reserva cancelada pierde el selector y «Cancelar reserva»), así que el aviso de éxito y el destino del foco no pueden estar dentro de `CancelBooking` ni de `BookingFlow`. Por eso la página envuelve su contenido en `ManageNoticeProvider` (`src/components/booking/ManageNotice.tsx`, de la Tarea 17) y su título es `ManageTitle`: un `h1` con `tabIndex={-1}` y debajo un `role="status"` siempre montado. Como no cambia la URL, `router.refresh()` reconcilia sin desmontarlos: `CancelBooking` y `BookingFlow` (al modificar) llaman a `useManageNotice()`, que vacía el aviso, lo pone y enfoca el título. Se descartó `?hecho=…` porque cambiar los `searchParams` vuelve a montar la página entera (el aviso nuevo no se anunciaría al nacer ya lleno) y el aviso reaparecería al recargar. El estado de la reserva lo enseña la etiqueta de siempre, ya con los datos nuevos.
 
 - [ ] **Step 1: Implementa**
 
@@ -9294,6 +9295,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { BookingFlow } from '@/components/booking/BookingFlow';
 import { BookingHeader } from '@/components/booking/BookingHeader';
 import { CancelBooking } from '@/components/booking/CancelBooking';
+import { ManageNoticeProvider, ManageTitle } from '@/components/booking/ManageNotice';
 import { accentButton } from '@/components/booking/styles';
 import { PublicShell } from '@/components/public/PublicShell';
 import { getPublicBookingDay, getPublicReservation } from '@/lib/booking/data';
@@ -9379,70 +9381,73 @@ export default async function ManageBookingPage({ params, searchParams }: Props)
     <PublicShell restaurant={r} locale={locale} path={path}>
       <BookingHeader restaurant={r} locale={locale} />
       <main className="mx-auto flex max-w-2xl flex-col gap-8 px-4 pt-6">
-        <section className="flex flex-col gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight">{m.manageTitle}</h1>
-          <p>
-            <span className={`inline-flex rounded-full border-2 px-3 py-1 text-sm font-bold ${PUBLIC_STATUS_STYLES[reservation.status]}`}>
-              {m.status[reservation.status]}
-            </span>
-          </p>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            {rows.map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-sm text-neutral-600">{k}</dt>
-                <dd className="font-semibold">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="flex flex-wrap gap-3">
-            {address && (
-              <a href={directionsUrl(address)} target="_blank" rel="noopener noreferrer" className={accentButton}>
-                {m.emails.directions}
-              </a>
-            )}
-          </div>
-          {reservation.canChange ? (
-            <p className="text-neutral-700">
-              {m.changeUntil(formatLongDate(reservation.changeUntilMs, locale, tz, false), formatTime(reservation.changeUntilMs, tz))}
+        {/* Aviso y foco tras cancelar o modificar: fuera de lo que desmonta router.refresh(). */}
+        <ManageNoticeProvider>
+          <section className="flex flex-col gap-4">
+            <ManageTitle>{m.manageTitle}</ManageTitle>
+            <p>
+              <span className={`inline-flex rounded-full border-2 px-3 py-1 text-sm font-bold ${PUBLIC_STATUS_STYLES[reservation.status]}`}>
+                {m.status[reservation.status]}
+              </span>
             </p>
-          ) : (
-            (reservation.status === 'pending' || reservation.status === 'confirmed') && (
-              <p className="font-semibold">{r.phone ? m.callToChange(formatPhone(r.phone)) : m.contactToChange}</p>
-            )
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {rows.map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-sm text-neutral-600">{k}</dt>
+                  <dd className="font-semibold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-3">
+              {address && (
+                <a href={directionsUrl(address)} target="_blank" rel="noopener noreferrer" className={accentButton}>
+                  {m.emails.directions}
+                </a>
+              )}
+            </div>
+            {reservation.canChange ? (
+              <p className="text-neutral-700">
+                {m.changeUntil(formatLongDate(reservation.changeUntilMs, locale, tz, false), formatTime(reservation.changeUntilMs, tz))}
+              </p>
+            ) : (
+              (reservation.status === 'pending' || reservation.status === 'confirmed') && (
+                <p className="font-semibold">{r.phone ? m.callToChange(formatPhone(r.phone)) : m.contactToChange}</p>
+              )
+            )}
+          </section>
+
+          {canModify && day && ownDay && serviceDate && (
+            <section className="flex flex-col gap-4" aria-labelledby="modify-title">
+              <h2 id="modify-title" className="text-2xl font-extrabold">
+                {m.modifyTitle}
+              </h2>
+              <BookingFlow
+                mode="modify"
+                slug={r.slug}
+                locale={locale}
+                token={token}
+                openDates={openDates(day)}
+                minDate={addDays(today, -1)}
+                maxDate={addDays(today, day.rules.maxAdvanceDays)}
+                zones={day.zones}
+                maxOnlineParty={day.rules.maxOnlineParty}
+                initial={{
+                  partySize: reservation.partySize,
+                  date: serviceDate,
+                  startMs: reservation.startMs,
+                  zoneId: reservation.zoneId,
+                  groups: onlineSlots(ownDay, serviceDate, reservation.partySize, reservation.zoneId),
+                }}
+              />
+            </section>
           )}
-        </section>
 
-        {canModify && day && ownDay && serviceDate && (
-          <section className="flex flex-col gap-4" aria-labelledby="modify-title">
-            <h2 id="modify-title" className="text-2xl font-extrabold">
-              {m.modifyTitle}
-            </h2>
-            <BookingFlow
-              mode="modify"
-              slug={r.slug}
-              locale={locale}
-              token={token}
-              openDates={openDates(day)}
-              minDate={addDays(today, -1)}
-              maxDate={addDays(today, day.rules.maxAdvanceDays)}
-              zones={day.zones}
-              maxOnlineParty={day.rules.maxOnlineParty}
-              initial={{
-                partySize: reservation.partySize,
-                date: serviceDate,
-                startMs: reservation.startMs,
-                zoneId: reservation.zoneId,
-                groups: onlineSlots(ownDay, serviceDate, reservation.partySize, reservation.zoneId),
-              }}
-            />
-          </section>
-        )}
-
-        {reservation.canChange && (
-          <section className="flex flex-col gap-3">
-            <CancelBooking slug={r.slug} token={token} locale={locale} />
-          </section>
-        )}
+          {reservation.canChange && (
+            <section className="flex flex-col gap-3">
+              <CancelBooking slug={r.slug} token={token} locale={locale} />
+            </section>
+          )}
+        </ManageNoticeProvider>
       </main>
     </PublicShell>
   );
@@ -11699,7 +11704,7 @@ por:
 - [ ] **Step 2: Comprueba**
 
 Run: `pnpm test && pnpm lint && pnpm typecheck && NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`
-Expected: `Tests  931 passed (931)` (647 unitarias en 86 archivos + 284 de BD en 18 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
+Expected: `Tests  956 passed (956)` (672 unitarias en 88 archivos + 284 de BD en 18 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
 
 - [ ] **Step 3: Commit**
 
