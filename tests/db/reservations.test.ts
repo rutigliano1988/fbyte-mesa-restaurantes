@@ -309,9 +309,10 @@ describe('privilegios del Hito 4A', () => {
         expect(rows[0].ok, t).toBe(false);
       }
       for (const fn of [
-        'public.create_panel_reservation(uuid, timestamptz, integer, integer, uuid[], boolean, text, text, text, text, text)',
+        // Versiones del Hito 4B (20261128000300): los parámetros nuevos van al final.
+        'public.create_panel_reservation(uuid, timestamptz, integer, integer, uuid[], boolean, text, text, text, text, text, uuid, boolean, text)',
         'public.create_walk_in(uuid, integer, uuid[], integer, text)',
-        'public.update_panel_reservation(uuid, uuid, timestamptz, integer, integer, uuid[], boolean, text, text)',
+        'public.update_panel_reservation(uuid, uuid, timestamptz, integer, integer, uuid[], boolean, text, text, boolean, text)',
         'public.set_reservation_status(uuid, uuid, public.reservation_status)',
         'public.undo_reservation_status(uuid, uuid)',
         'public.get_booking_day(uuid, timestamptz, timestamptz)',
