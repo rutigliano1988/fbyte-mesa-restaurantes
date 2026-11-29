@@ -56,6 +56,7 @@ async function close(...clients: pg.PoolClient[]) {
 it('dos altas online a la vez en la última mesa online: la segunda espera al bloqueo y da SLOT_TAKEN', async () => {
   const one = await session();
   const two = await session();
+  const twoPid = (await two.query('select pg_backend_pid() as pid')).rows[0].pid as number;
   try {
     const first = (await one.query(CREATE, [crypto.randomUUID(), fakeTokenHash(1), startsAt, 'Primera', 'primera@example.com', '+34600000001'])).rows[0].r;
     let settled = false;
@@ -68,13 +69,20 @@ it('dos altas online a la vez en la última mesa online: la segunda espera al bl
       .finally(() => {
         settled = true;
       });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Espera (hasta 5 s) a que la segunda sesión esté bloqueada en un advisory lock, no en otro bloqueo.
+    let waitingOnAdvisory = false;
+    for (let i = 0; i < 100 && !waitingOnAdvisory && !settled; i++) {
+      const { rows } = await pool.query("select 1 from pg_locks where pid = $1 and locktype = 'advisory' and not granted", [twoPid]);
+      waitingOnAdvisory = rows.length > 0;
+      if (!waitingOnAdvisory) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const waited = !settled;
     await one.query('commit');
     const result = await second;
     await two.query(result.ok ? 'commit' : 'rollback');
     expect(first.status).toBe('confirmed');
     expect(waited).toBe(true);
+    expect(waitingOnAdvisory).toBe(true);
     expect(result).toEqual({ ok: false, message: 'SLOT_TAKEN' });
   } finally {
     await close(one, two);
