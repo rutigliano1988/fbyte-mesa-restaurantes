@@ -1,3 +1,4 @@
+import { isOneOClock } from './hour';
 import type { BookingMessages } from './types';
 
 export const ca: BookingMessages = {
@@ -57,7 +58,7 @@ export const ca: BookingMessages = {
   fields: {
     nameRequired: 'Escriu el teu nom.',
     nameTooLong: 'Com a màxim 120 caràcters.',
-    emailInvalid: 'Aquest correu no sembla correcte.',
+    emailInvalid: 'Aquesta adreça electrònica no sembla correcta.',
     phoneRequired: 'Escriu un telèfon de contacte.',
     phoneInvalid: 'Aquest telèfon no sembla correcte. Si és de fora, comença per + i el prefix.',
     notesTooLong: 'Com a màxim 500 caràcters.',
@@ -86,8 +87,8 @@ export const ca: BookingMessages = {
   detailParty: 'Persones',
   detailZone: 'Zona',
   detailNotes: 'Notes',
-  changeUntil: (date, time) => `La pots canviar o cancel·lar fins al ${date} a les ${time}.`,
-  modifyTitle: 'Canviar la reserva',
+  changeUntil: (date, time) => `La pots canviar o cancel·lar fins ${date} ${isOneOClock(time) ? 'a la' : 'a les'} ${time}.`,
+  modifyTitle: 'Modificar la reserva',
   saveChanges: 'Desar els canvis',
   cancelBooking: 'Cancel·lar la reserva',
   cancelQuestion: 'Segur que vols cancel·lar la reserva?',
@@ -121,8 +122,8 @@ export const ca: BookingMessages = {
       customer_pending: 'El restaurant revisarà la teva sol·licitud i t’escriurem tan bon punt la confirmi.',
       customer_confirmed: 'Tot a punt. Aquestes són les dades de la teva reserva:',
       customer_modified: 'Hem desat els canvis. Així queda la teva reserva:',
-      customer_cancelled: 'La teva reserva està cancel·lada. Si vols, en pots fer una altra quan vulguis.',
-      customer_rejected: 'Ho sentim: el restaurant no et pot atendre aquella data. Si vols, truca-hi per buscar una altra hora.',
+      customer_cancelled: 'La teva reserva està cancel·lada. Pots fer-ne una altra quan vulguis.',
+      customer_rejected: 'Ho sentim: el restaurant no et pot atendre en aquella data. Si vols, truca-hi per buscar una altra hora.',
       customer_reminder: 'Et recordem la teva reserva:',
     },
     stillPending: 'Queda pendent que el restaurant la confirmi.',

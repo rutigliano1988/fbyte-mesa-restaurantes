@@ -1,3 +1,4 @@
+import { isOneOClock } from './hour';
 import type { BookingMessages } from './types';
 
 export const es: BookingMessages = {
@@ -86,8 +87,8 @@ export const es: BookingMessages = {
   detailParty: 'Personas',
   detailZone: 'Zona',
   detailNotes: 'Notas',
-  changeUntil: (date, time) => `Puedes cambiarla o cancelarla hasta el ${date} a las ${time}.`,
-  modifyTitle: 'Cambiar la reserva',
+  changeUntil: (date, time) => `Puedes cambiarla o cancelarla hasta el ${date} ${isOneOClock(time) ? 'a la' : 'a las'} ${time}.`,
+  modifyTitle: 'Modificar la reserva',
   saveChanges: 'Guardar cambios',
   cancelBooking: 'Cancelar reserva',
   cancelQuestion: '¿Seguro que quieres cancelar la reserva?',
@@ -121,7 +122,7 @@ export const es: BookingMessages = {
       customer_pending: 'El restaurante revisará tu solicitud y te escribiremos en cuanto la confirme.',
       customer_confirmed: 'Todo listo. Estos son los datos de tu reserva:',
       customer_modified: 'Hemos guardado los cambios. Así queda tu reserva:',
-      customer_cancelled: 'Tu reserva está cancelada. Si quieres, puedes hacer otra cuando quieras.',
+      customer_cancelled: 'Tu reserva está cancelada. Puedes hacer otra cuando quieras.',
       customer_rejected: 'Lo sentimos: el restaurante no puede atenderte en esa fecha. Si quieres, llámalo para buscar otra hora.',
       customer_reminder: 'Te recordamos tu reserva:',
     },

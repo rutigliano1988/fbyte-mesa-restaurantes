@@ -6,7 +6,14 @@ import { BOOKING_ERRORS, BOOKING_FIELD_ERRORS, BOOKING_MESSAGES, getBookingMessa
 /** Todos los textos de un objeto de mensajes (las funciones, con datos de ejemplo). */
 function texts(value: unknown, path = ''): [string, string][] {
   if (typeof value === 'string') return [[path, value]];
-  if (typeof value === 'function') return [[path, String((value as (...a: unknown[]) => unknown)('X', 'Y', 'Z'))]];
+  if (typeof value === 'function') {
+    // Un valor centinela distinto por parámetro: cada uno tiene que aparecer en el texto.
+    const fn = value as (...a: unknown[]) => unknown;
+    const sentinels = Array.from({ length: fn.length }, (_, i) => `__P${i}__`);
+    const text = String(fn(...sentinels));
+    for (const s of sentinels) if (!text.includes(s)) throw new Error(`${path}: falta ${s} en «${text}»`);
+    return [[path, text]];
+  }
   if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => texts(v, path ? `${path}.${k}` : k));
   return [];
 }
@@ -43,5 +50,15 @@ describe('textos de la reserva online', () => {
     expect(es.emails.icsTitle('La Taberna')).toBe('Reserva en La Taberna');
     expect(es.partyOption(1)).toBe('1 persona');
     expect(es.partyOption(4)).toBe('4 personas');
+  });
+
+  it('la hora «01:» lleva el artículo en singular (es, ca, it) y en alemán lleva «Uhr»', () => {
+    expect(getBookingMessages('es').changeUntil('el lunes', '01:00')).toContain('a la 01:00');
+    expect(getBookingMessages('es').changeUntil('el lunes', '13:00')).toContain('a las 13:00');
+    expect(getBookingMessages('ca').changeUntil('lunes', '01:30')).toContain('a la 01:30');
+    expect(getBookingMessages('ca').changeUntil('lunes', '21:00')).toContain('a les 21:00');
+    expect(getBookingMessages('it').changeUntil('lunedì', '01:00')).toContain('all’01:00');
+    expect(getBookingMessages('it').changeUntil('lunedì', '21:00')).toContain('alle 21:00');
+    expect(getBookingMessages('de').changeUntil('Montag', '21:00')).toContain('um 21:00 Uhr');
   });
 });
