@@ -75,7 +75,7 @@ end $$;
  * El comensal cambia día, hora, personas o zona: solo en pendiente o confirmada, antes del límite (si no,
  * CHANGE_CLOSED) y con la reserva online activada (BOOKING_CLOSED). Se vuelve a asignar mesa como en el alta (o
  * solicitud sin mesa por encima del máximo online); con confirmación manual queda pendiente,
- * salvo que no cambien ni la hora ni las personas: entonces conserva su estado (y, sin cambio de zona, no se toca nada).
+ * salvo que no cambien ni la hora ni las personas: entonces conserva su estado (y, sin cambio de zona, o en un grupo, no se toca nada).
  * Devuelve {"status", "table_ids"}.
  */
 create or replace function public.modify_public_reservation(
@@ -118,7 +118,7 @@ begin
      where rt.reservation_id = v.id and rt.restaurant_id = v.restaurant_id
      order by z.position, t.position, t.name collate "C"
      limit 1;
-    if p_zone_id is null or v_cur_zone is null or p_zone_id = v_cur_zone then
+    if p_zone_id is null or p_zone_id = v_cur_zone or p_party > s.max_online_party then
       select coalesce(jsonb_agg(rt.table_id order by rt.table_id), '[]'::jsonb) into v_cur_tables
         from public.reservation_tables rt where rt.reservation_id = v.id and rt.restaurant_id = v.restaurant_id;
       return jsonb_build_object('status', v.status, 'table_ids', v_cur_tables);

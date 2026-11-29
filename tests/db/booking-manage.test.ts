@@ -171,6 +171,7 @@ describe('modify_public_reservation', () => {
       expect(moved).toEqual({ status: 'confirmed', table_ids: [t3] });
       expect((await c.query('select status from public.reservations where id = $1', [id])).rows[0].status).toBe('confirmed');
       expect((await c.query('select table_id from public.reservation_tables where reservation_id = $1', [id])).rows).toEqual([{ table_id: t3 }]);
+      expect(await outboxKinds(c, id)).toEqual(before);
       // (c) otra hora: pendiente.
       const later = await localSlot(c, 4, 21 * 60);
       const changed = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, later.at, null])).rows[0].r);
@@ -193,6 +194,25 @@ describe('modify_public_reservation', () => {
       await c.query('update public.reservations set party_size = 9 where id = $1', [id]);
       const group = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 9, slot.at, salon])).rows[0].r);
       expect(group).toEqual({ status: 'confirmed', table_ids: [] });
+    }));
+
+  it('mismos datos y otra zona: sin mesa y sin ser grupo se asigna en la zona; un grupo con mesa ignora la zona y la conserva', () =>
+    tx(async (c) => {
+      const { a, id, t, slot } = await setup(c);
+      const salon = await insertZone(c, a, 'Salón', 1);
+      const t3 = await insertTable(c, a, salon, { name: 'T3', min: 2, max: 4, position: 0 });
+      await c.query('update public.booking_settings set auto_confirm = false, max_online_party = 4 where restaurant_id = $1', [a]);
+      // Reserva de 3 sin mesa (no es un grupo): se pide zona y se reasigna con normalidad, conservando el estado.
+      await c.query('delete from public.reservation_tables where reservation_id = $1', [id]);
+      const assigned = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 3, slot.at, salon])).rows[0].r);
+      expect(assigned).toEqual({ status: 'confirmed', table_ids: [t3] });
+      // Grupo confirmado al que el equipo puso mesa: la zona se ignora y la mesa no se toca.
+      await c.query('delete from public.reservation_tables where reservation_id = $1', [id]);
+      await c.query('update public.reservations set party_size = 9 where id = $1', [id]);
+      await c.query('insert into public.reservation_tables (reservation_id, table_id, restaurant_id) values ($1, $2, $3)', [id, t.T2, a]);
+      const group = await asService(c, async () => (await c.query(MODIFY, ['enlace', TOKEN, 9, slot.at, salon])).rows[0].r);
+      expect(group).toEqual({ status: 'confirmed', table_ids: [t.T2] });
+      expect((await c.query('select table_id from public.reservation_tables where reservation_id = $1', [id])).rows).toEqual([{ table_id: t.T2 }]);
     }));
 
   it('sin mesa online libre: SLOT_TAKEN y la reserva se queda como estaba', () =>
@@ -380,5 +400,11 @@ describe('funciones del panel (versiones del 4B)', () => {
       await asSuperuser(c);
       expect((await c.query('select notify_customer from public.reservations where id = $1', [id])).rows[0].notify_customer).toBe(false);
       expect(await outboxKinds(c, id)).toEqual(before);
+      // Cambiar también la hora sin avisos: tampoco se avisa del cambio.
+      const later = (await localSlot(c, 4, 21 * 60)).at;
+      await as(c, staff);
+      await c.query('select public.update_panel_reservation($1, $2, $3, 90, 3, $4, true, null, null)', [a, id, later, []]);
+      expect(await outboxKinds(c, id)).toEqual(before);
+      expect(await outboxKinds(c, id)).not.toContain('customer_modified');
     }));
 });
