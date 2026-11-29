@@ -28,6 +28,31 @@ describe('verifyTurnstile', () => {
     log.mockRestore();
   });
 
+  it('remoteip solo si es una IP válida: nunca «unknown»', async () => {
+    const fetchImpl = reply({ success: true });
+    await verifyTurnstile('tok', 'unknown', { secret: 'sec', fetchImpl });
+    await verifyTurnstile('tok', '2001:db8::1', { secret: 'sec', fetchImpl });
+    const bodies = fetchImpl.mock.calls.map((c) => Object.fromEntries((c as unknown as [string, RequestInit])[1].body as URLSearchParams));
+    expect(bodies[0]).toEqual({ secret: 'sec', response: 'tok' });
+    expect(bodies[1].remoteip).toBe('2001:db8::1');
+  });
+
+  it('corte por tiempo, token demasiado largo y 200 que no es JSON: fallido', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const name of ['AbortError', 'TimeoutError']) {
+      const slow = vi.fn(async () => {
+        throw new DOMException('cortado', name);
+      });
+      expect(await verifyTurnstile('tok', null, { secret: 'sec', fetchImpl: slow })).toBe('failed');
+    }
+    const fetchImpl = reply({ success: true });
+    expect(await verifyTurnstile('a'.repeat(2049), null, { secret: 'sec', fetchImpl })).toBe('failed');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const html = vi.fn(async () => new Response('<html>no</html>', { status: 200 }));
+    expect(await verifyTurnstile('tok', null, { secret: 'sec', fetchImpl: html })).toBe('failed');
+    log.mockRestore();
+  });
+
   it('sin secreto no se deja pasar; sin token no se llama', async () => {
     const fetchImpl = reply({ success: true });
     expect(await verifyTurnstile('tok', null, { secret: null, fetchImpl })).toBe('not_configured');

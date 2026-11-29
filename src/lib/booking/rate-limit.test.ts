@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 vi.mock('server-only', () => ({}));
 
-const { clientIpFrom, rateLimitKeys, withinRateLimit } = await import('./rate-limit');
+const { clientIpFrom, rateLimitKeys, rateLimitSubject, withinRateLimit } = await import('./rate-limit');
 
 beforeEach(() => vi.stubEnv('MANAGE_TOKEN_SECRET', 's'.repeat(32)));
+afterEach(() => vi.unstubAllEnvs());
 
 describe('límite de intentos', () => {
   it('claves por acción, restaurante y huella, con los límites de cada ventana', () => {
@@ -22,6 +23,19 @@ describe('límite de intentos', () => {
     expect(clientIpFrom(new Headers())).toBe('unknown');
   });
 
+  it('sujeto del límite: IPv4 igual, IPv6 por su /64, IPv4 mapeada como IPv4', () => {
+    expect(rateLimitSubject('203.0.113.7')).toBe('203.0.113.7');
+    expect(rateLimitSubject('unknown')).toBe('unknown');
+    expect(rateLimitSubject('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(rateLimitSubject('::ffff:102:304')).toBe('1.2.3.4');
+    expect(rateLimitSubject('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe('2001:0db8:0001:0002::/64');
+    expect(rateLimitSubject('2001:DB8:1:2::9')).toBe('2001:0db8:0001:0002::/64');
+    expect(rateLimitSubject('2001:db8:1:3::9')).not.toBe(rateLimitSubject('2001:db8:1:2::9'));
+    expect(rateLimitSubject('2001:db8::1')).toBe('2001:0db8:0000:0000::/64');
+    expect(rateLimitSubject('::1')).toBe('0000:0000:0000:0000::/64');
+    expect(rateLimitSubject('fe80::1%eth0')).toBe('fe80:0000:0000:0000::/64');
+  });
+
   it('pasa si todos los límites dicen que sí; la IP no llega nunca a la BD', async () => {
     const rpc = vi.fn(async () => ({ data: true, error: null }));
     expect(await withinRateLimit({ rpc } as unknown as SupabaseClient, 'book', 'la-taberna', '203.0.113.7')).toBe(true);
@@ -33,9 +47,11 @@ describe('límite de intentos', () => {
 
   it('si la BD falla, deja pasar y lo registra', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const rpc = vi.fn(async () => ({ data: null, error: { message: 'caída' } }));
+    const rpc = vi.fn(async () => ({ data: null, error: { code: '57P01', message: 'caída con la-taberna' } }));
     expect(await withinRateLimit({ rpc } as unknown as SupabaseClient, 'token', 'la-taberna', '203.0.113.7')).toBe(true);
     expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).toContain('57P01');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('caída');
     log.mockRestore();
   });
 });

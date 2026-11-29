@@ -1,4 +1,5 @@
 import 'server-only';
+import { isIP } from 'node:net';
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
@@ -16,7 +17,7 @@ export async function verifyTurnstile(
   if (!opts.secret) return 'not_configured';
   if (!token || token.length > 2048) return 'failed';
   const body = new URLSearchParams({ secret: opts.secret, response: token });
-  if (ip) body.set('remoteip', ip);
+  if (ip && isIP(ip) !== 0) body.set('remoteip', ip);
   try {
     const res = await (opts.fetchImpl ?? fetch)(SITEVERIFY, { method: 'POST', body, signal: AbortSignal.timeout(5000) });
     if (!res.ok) {

@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isIP } from 'node:net';
 import { ipFingerprint } from './token';
 
 /** Límites de la decisión 13 (y uno generoso para consultar horas libres). */
@@ -22,10 +23,36 @@ export function rateLimitKeys(action: RateLimitAction, slug: string, fingerprint
   return RATE_LIMITS[action].map((l) => ({ key: `${l.name}:${slug}:${fingerprint}`, max: l.max, windowSeconds: l.windowSeconds }));
 }
 
+// Fiable solo detrás de Vercel, que reescribe x-forwarded-for; con otro proxy delante, revisar.
 /** IP del comensal según el proxy (Vercel pone x-forwarded-for); 'unknown' si no llega. */
 export function clientIpFrom(headers: Headers): string {
   const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   return forwarded || headers.get('x-real-ip')?.trim() || 'unknown';
+}
+
+/**
+ * Sujeto del límite: la IPv4 tal cual; la IPv6 agrupada por su prefijo /64 (para que no se pueda rotar dentro de una);
+ * la IPv4 mapeada (::ffff:1.2.3.4) cuenta como IPv4. Lo que no es una IP (p. ej. 'unknown') se queda igual.
+ */
+export function rateLimitSubject(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  let host: string;
+  try {
+    host = new URL(`http://[${ip.split('%')[0]}]`).hostname.slice(1, -1);
+  } catch {
+    return ip;
+  }
+  const [head, tail] = host.split('::');
+  const first = head ? head.split(':') : [];
+  const last = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? first : [...first, ...Array<string>(8 - first.length - last.length).fill('0'), ...last];
+  if (groups.length !== 8) return ip;
+  if (groups.slice(0, 5).every((g) => parseInt(g, 16) === 0) && parseInt(groups[5], 16) === 0xffff) {
+    const hi = parseInt(groups[6], 16);
+    const lo = parseInt(groups[7], 16);
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
+  return `${groups.slice(0, 4).map((g) => g.padStart(4, '0')).join(':')}::/64`;
 }
 
 /**
@@ -34,10 +61,10 @@ export function clientIpFrom(headers: Headers): string {
  */
 export async function withinRateLimit(admin: SupabaseClient, action: RateLimitAction, slug: string, ip: string): Promise<boolean> {
   let ok = true;
-  for (const l of rateLimitKeys(action, slug, ipFingerprint(ip))) {
+  for (const l of rateLimitKeys(action, slug, ipFingerprint(rateLimitSubject(ip)))) {
     const { data, error } = await admin.rpc('hit_rate_limit', { p_key: l.key, p_max_hits: l.max, p_window_seconds: l.windowSeconds });
     if (error) {
-      console.error('[rate-limit] no se pudo comprobar', action, error.message);
+      console.error('[rate-limit] no se pudo comprobar', action, error.code ?? 'unknown');
       continue;
     }
     if (data !== true) ok = false;
