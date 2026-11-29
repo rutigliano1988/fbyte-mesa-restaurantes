@@ -26,7 +26,7 @@
 - Toda página nueva bajo `src/app/panel/[restaurantId]/` llama a `requirePanelAccess(restaurantId, permiso)` (este hito no crea páginas nuevas del panel; las que cambian ya lo hacen). Las acciones del panel pasan por `runPanelAction()`; mesas y ajustes de reserva invalidan también la mini-web (el botón «Reservar» depende de ellos).
 - Next.js 16 no es el que conoces: antes de usar una API, lee su guía en `node_modules/next/dist/docs/` (cada tarea dice cuál: `after`, route handlers y su configuración, `next/script`, `generateMetadata` con `robots` y `referrer`). `params` y `searchParams` son promesas; `redirect`, `notFound` y `permanentRedirect` lanzan; `Date.now()` no se llama dentro de un componente (regla `react-hooks/purity`: los módulos puros reciben `nowMs` con valor por defecto). Un `route.ts` solo exporta métodos HTTP y configuración.
 - Secretos nuevos leídos **al usarlos** (`manageTokenSecret()`, `cronSecret()`, `turnstileKeys()`, `reservationsFromAddress()`): `pnpm build` no necesita ninguna variable nueva: `NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`. Claves de prueba oficiales de Turnstile en desarrollo y pruebas: site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (siempre aprueba) y `2x0000000000000000000000000000000AA` (siempre falla); en producción sin claves, el alta online se rechaza.
-- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **858** (593 unitarias en 86 archivos + 265 de BD en 17 archivos).
+- Pruebas: `pnpm test:unit`, `pnpm test:db` (PostgreSQL 16 local en el puerto 54329, UTF-8/C, se resetea sola con el shim + todas las migraciones), `pnpm lint`, `pnpm typecheck`, `pnpm build`. Antes de este hito pasan **682** pruebas (497 unitarias en 64 archivos + 185 de BD en 12 archivos); al terminar deben pasar **865** (593 unitarias en 86 archivos + 272 de BD en 17 archivos).
 - No hay claves reales de Supabase en el contenedor: **sin e2e**; al final hay una lista de comprobación manual para el usuario. Aplicar migraciones, crear el widget de Turnstile, los secretos (Vercel y Vault) y desplegar lo hace el controlador después, con confirmación del usuario (**primero las migraciones, luego el código**).
 - Fuera del Hito 4B (no se construye): pantalla de clientes, estadísticas, anonimización automática y el resto de textos legales (Hito 5); WhatsApp, lista de espera, señales o depósitos y reseñas (fase 2); pruebas e2e automáticas.
 - Commits pequeños, uno por paso de «Commit». Mensajes en castellano.
@@ -38,7 +38,7 @@
 1. **Cuatro migraciones** en vez de una: esquema y reglas de la cola (0100), flujo público (0200), enlace y panel (0300) y cola/tarea horaria (0400), para que cada tarea tenga su ciclo de pruebas.
 2. **Parámetros nuevos del panel al final y con valor por defecto** (`p_id`, `p_notify_customer`, `p_token_hash`): el código del 4A desplegado sigue funcionando entre la migración y el despliegue.
 3. **Deshacer un rechazo o una cancelación que vuelve a `pending`** no envía nada (la decisión 20 solo manda `customer_confirmed` al volver a `confirmed`); el siguiente Confirmar/Rechazar ya avisa.
-4. **Activar los avisos en una reserva telefónica ya creada** (casilla en el formulario de cambios, si el cliente tiene email) envía su confirmación (o «solicitud recibida» si está pendiente). Cambiar solo la zona con el enlace no envía email.
+4. **Activar los avisos en una reserva telefónica ya creada** (casilla en el formulario de cambios, si la reserva o la ficha del cliente tienen email) envía su confirmación (o «solicitud recibida» si está pendiente). Cambiar solo la zona con el enlace no envía email.
 5. **Reply-to:** los emails al comensal, al restaurante (`contact_email` o, si no, el de avisos); los avisos al restaurante, al cliente (para contestarle directamente).
 6. **Cola:** al reclamar se gasta el intento y `next_attempt_at = now() + 10 min` hace de plazo (sin columna extra); `skip_outbox` marca `skipped` lo que ya no toca; `outbox_email_data(id)` (SQL, solo `service_role`) junta los datos **actuales** y el destinatario. No se envía nada de restaurantes no activos (`RESTAURANT_NOT_ACTIVE`); por eso la casilla «Enviar confirmación por email» solo sale si el restaurante está publicado.
 7. **Clave de idempotencia** `outbox/<id>`; si la huella guardada no es la de `MANAGE_TOKEN_SECRET` (secreto rotado), el email sale **sin** enlace y se avisa en el log.
@@ -50,6 +50,7 @@
 13. **El día público** no lleva ids de reservas ni motivos de bloqueos; al modificar, la propia reserva se quita en la BD (`p_token_hash`). El calendario arranca en la víspera (de madrugada aún se puede reservar la cena que pasa de medianoche).
 14. **Desarrollo sin secretos:** `MANAGE_TOKEN_SECRET` fija de desarrollo y claves de prueba de Turnstile; en producción, obligatorias (sin `MANAGE_TOKEN_SECRET` las acciones fallan con el genérico y se registra; sin Turnstile la web lo dice).
 15. **Título del `.ics`** en el idioma de la reserva («Reserva en …», «Booking at …»); la modificada lleva `.ics` también si queda pendiente.
+16. **Contacto de la reserva** (corrección del 28/11 a la decisión 24, decidida por el usuario): `reservations.contact_email` y `contact_phone` guardan lo que se escribió al reservar (online: lo que teclea el comensal; por teléfono: el email y el teléfono del formulario). Los emails al comensal van siempre a `coalesce(r.contact_email, c.email)` (encolado, `outbox_email_data`, recordatorios, activar avisos) y el panel y los avisos al restaurante enseñan ese contacto (`reservationContact`); la ficha se une igual que antes (contadores y avisos) y no pierde datos. Así, si el teléfono es de otra ficha con otro email, los emails y el enlace no le llegan a esa otra persona. Las migraciones `…0100` y `…0200` del repositorio ya lo hacen (y además: `rate_limits.hits >= 0`; `get_public_booking_day` devuelve null fuera de [víspera del día de servicio actual, hoy + `max_advance_days` + 1] y en `blocks` solo trae los de todo el restaurante o de mesas online activas); si el texto de las Tareas 1–2 no coincide, manda el código del repositorio.
 
 ---
 
@@ -1745,7 +1746,8 @@ git commit -m "BD: horas que se ofrecen, día público sin datos personales, alt
 - Produces:
   - Auxiliares (nadie): `public.reservation_by_token(p_slug, p_token_hash, p_lock) → public.reservations` y `public.customer_can_change(p_status, p_starts_at, p_cancel_limit_hours) → boolean`.
   - Solo `service_role`: `public.get_public_reservation(p_slug, p_token_hash) → jsonb {status, starts_at, ends_at, party_size, customer_name, notes, locale, zone_id, zone_name, change_until, can_change, online_enabled}` (null si no existe), `public.modify_public_reservation(p_slug, p_token_hash, p_party, p_starts_at, p_zone_id) → jsonb {status, table_ids}` (errores `NOT_FOUND`, `CHANGE_CLOSED`, `BOOKING_CLOSED`, `INVALID_INPUT`, `SLOT_UNAVAILABLE`, `SLOT_TAKEN`) y `public.cancel_public_reservation(p_slug, p_token_hash) → void` (`NOT_FOUND`, `CHANGE_CLOSED`).
-  - Panel (authenticated): `public.create_panel_reservation(…los 11 del 4A…, p_id uuid default null, p_notify_customer boolean default false, p_token_hash text default null) → jsonb {id, table_ids}` y `public.update_panel_reservation(…los 9 del 4A…, p_notify_customer boolean default null, p_token_hash text default null) → jsonb` (error nuevo `NO_CUSTOMER_EMAIL`). Las dos marcan `mesa.actor = 'staff'`.
+  - Panel (authenticated): `public.create_panel_reservation(…los 11 del 4A…, p_id uuid default null, p_notify_customer boolean default false, p_token_hash text default null) → jsonb {id, table_ids}` (guarda como contacto de la reserva, `contact_email`/`contact_phone`, el email y el teléfono escritos en el formulario) y `public.update_panel_reservation(…los 9 del 4A…, p_notify_customer boolean default null, p_token_hash text default null) → jsonb` (error nuevo `NO_CUSTOMER_EMAIL` si ni la reserva ni la ficha tienen email). Las dos marcan `mesa.actor = 'staff'`.
+  - `public.get_booking_day` (misma firma y permisos; `create or replace`): cada reserva añade `contact_email` y `contact_phone` (los de la reserva, null si no tiene; el respaldo en la ficha lo hace la app).
 
 Lee antes: `create_panel_reservation` y `update_panel_reservation` en `supabase/migrations/20261127000200_reservas_funciones.sql` (se copian con los cambios del 4B; la migración antigua **no** se toca) y `tests/db/reservations-functions.test.ts`.
 
@@ -1984,17 +1986,27 @@ describe('funciones del panel (versiones del 4B)', () => {
     return { ...base, staff };
   }
 
-  it('reserva por teléfono con aviso: guarda el id y la huella y manda solo el email al cliente', () =>
+  it('reserva por teléfono con aviso: guarda el id, la huella y el contacto escrito, y manda solo el email al cliente', () =>
     tx(async (c) => {
-      const { a, staff } = await staffSetup(c);
+      const { a, staff, customerId } = await staffSetup(c);
       const at = (await localSlot(c, 6, 21 * 60)).at;
       const id = crypto.randomUUID();
       await as(c, staff);
       const r = (await c.query(CREATE, [a, at, 'Luis', '+34600000001', 'luis@example.com', id, true, fakeTokenHash(500)])).rows[0].r;
       expect(r.id).toBe(id);
+      // El teléfono de Ana con otro email: se une a la ficha de Ana (que no cambia de email), pero el contacto de la
+      // reserva es lo escrito, y el día del panel lo trae.
+      const otherId = crypto.randomUUID();
+      await c.query(CREATE, [a, at, 'Ana García', '+34612345678', 'Ana.Otra@Example.com', otherId, true, fakeTokenHash(503)]);
+      const day = (await c.query("select public.get_booking_day($1, $2::timestamptz - interval '1 hour', $2::timestamptz + interval '1 hour') as d", [a, at])).rows[0].d;
+      expect(day.reservations.find((x: { id: string }) => x.id === otherId)).toMatchObject({
+        contact_email: 'ana.otra@example.com',
+        contact_phone: '+34612345678',
+        customer: { id: customerId, email: 'ana@example.com' },
+      });
       await asSuperuser(c);
-      const { rows } = await c.query('select notify_customer, manage_token_hash, source from public.reservations where id = $1', [id]);
-      expect(rows[0]).toEqual({ notify_customer: true, manage_token_hash: fakeTokenHash(500), source: 'phone' });
+      const { rows } = await c.query('select notify_customer, manage_token_hash, source, contact_email, contact_phone from public.reservations where id = $1', [id]);
+      expect(rows[0]).toEqual({ notify_customer: true, manage_token_hash: fakeTokenHash(500), source: 'phone', contact_email: 'luis@example.com', contact_phone: '+34600000001' });
       expect(await outboxKinds(c, id)).toEqual(['customer_confirmed']);
     }));
 
@@ -2038,6 +2050,16 @@ describe('funciones del panel (versiones del 4B)', () => {
       await c.query('select public.update_panel_reservation($1, $2, $3, 90, 2, $4, true, null, null)', [a, id, later, []]);
       await asSuperuser(c);
       expect(await outboxKinds(c, id)).toEqual(['customer_confirmed', 'customer_modified']);
+      // Ficha sin email, pero la reserva tiene email de contacto: se puede activar.
+      const contactOnly = await insertReservation(c, a, {
+        startsAt: slot.at,
+        customerId: await insertCustomer(c, a, { name: 'Solo contacto', phone: '+34600000005' }),
+        contactEmail: 'contacto@example.com',
+      });
+      await as(c, staff);
+      await c.query(UPDATE, [a, contactOnly, slot.at, [], true, fakeTokenHash(602)]);
+      await asSuperuser(c);
+      expect(await outboxKinds(c, contactOnly)).toEqual(['customer_confirmed']);
     }));
 });
 ````
@@ -2239,7 +2261,8 @@ drop function public.update_panel_reservation(uuid, uuid, timestamptz, integer, 
 /**
  * Reserva del panel (por teléfono): nace confirmada. Mesas: p_force → sin mesa; sin p_table_ids → la propuesta;
  * con p_table_ids → esas. p_duration_min null → la del tramo. p_id: el id que pone la app (si no, uno nuevo).
- * p_notify_customer: el cliente recibe los emails (exige email, p_id y la huella del enlace).
+ * p_notify_customer: el cliente recibe los emails (exige email, p_id y la huella del enlace). El email y el teléfono
+ * escritos se guardan como contacto de la reserva (sus emails van ahí), aunque la ficha que se une tenga otros.
  * Devuelve {"id": …, "table_ids": […]}.
  */
 create or replace function public.create_panel_reservation(
@@ -2276,16 +2299,18 @@ begin
   v_customer := public.upsert_customer(p_restaurant_id, p_customer_name, p_customer_phone, p_customer_email);
   begin
     insert into public.reservations (id, restaurant_id, customer_id, party_size, starts_at, ends_at, status, source,
-                                     notes, internal_notes, created_by, notify_customer, manage_token_hash)
+                                     notes, internal_notes, created_by, notify_customer, manage_token_hash,
+                                     contact_email, contact_phone)
     values (v_id, p_restaurant_id, v_customer, p_party_size, p_starts_at, v_ends, 'confirmed', 'phone',
             nullif(btrim(p_notes), ''), nullif(btrim(p_internal_notes), ''), auth.uid(),
-            v_notify, case when v_notify then p_token_hash end);
+            v_notify, case when v_notify then p_token_hash end,
+            lower(nullif(btrim(p_customer_email), '')), nullif(btrim(p_customer_phone), ''));
     insert into public.reservation_tables (reservation_id, table_id, restaurant_id)
     select v_id, t, p_restaurant_id from unnest(v_tables) t;
   exception
     when exclusion_violation then
       raise exception 'SLOT_TAKEN' using errcode = 'P0001';
-    when unique_violation then
+    when unique_violation or check_violation then
       raise exception 'INVALID_INPUT' using errcode = '22023';
   end;
   return jsonb_build_object('id', v_id, 'table_ids', to_jsonb(v_tables));
@@ -2293,8 +2318,8 @@ end $$;
 
 /**
  * Cambia hora, personas, duración, mesas y notas de una reserva activa (igual que en el 4A). p_notify_customer:
- * null = no se toca; true = el cliente recibe los emails (exige email del cliente y, si la reserva aún no tiene
- * enlace, la huella p_token_hash); false = deja de recibirlos.
+ * null = no se toca; true = el cliente recibe los emails (exige email de contacto de la reserva o, si no, de la ficha
+ * del cliente y, si la reserva aún no tiene enlace, la huella p_token_hash); false = deja de recibirlos.
  */
 create or replace function public.update_panel_reservation(
   p_restaurant_id uuid, p_reservation_id uuid, p_starts_at timestamptz, p_duration_min integer, p_party_size integer,
@@ -2325,9 +2350,9 @@ begin
   end if;
   v_token := r.manage_token_hash;
   if p_notify_customer then
-    if r.source = 'walk_in' or not exists (
-      select 1 from public.customers c where c.id = r.customer_id and c.restaurant_id = p_restaurant_id and c.email is not null
-    ) then
+    if r.source = 'walk_in' or coalesce(r.contact_email, (
+      select c.email from public.customers c where c.id = r.customer_id and c.restaurant_id = p_restaurant_id
+    )) is null then
       raise exception 'NO_CUSTOMER_EMAIL' using errcode = 'P0001';
     end if;
     v_token := coalesce(v_token, case when p_token_hash ~ '^[0-9a-f]{64}$' then p_token_hash end);
@@ -2376,6 +2401,58 @@ begin
   return jsonb_build_object('id', r.id, 'table_ids', to_jsonb(v_tables));
 end $$;
 
+/**
+ * Día del panel (igual que en el 4A, misma firma y permisos) con el contacto de cada reserva: contact_email y
+ * contact_phone (null si no lo tiene, p. ej. las de antes del 4B; la app usa entonces el de la ficha).
+ */
+create or replace function public.get_booking_day(p_restaurant_id uuid, p_from timestamptz, p_to timestamptz)
+returns jsonb language plpgsql stable security invoker set search_path = '' as $$
+declare
+  v_until timestamptz := p_to + interval '12 hours';
+begin
+  if not (public.is_member(p_restaurant_id) or public.is_platform_admin()) then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '3 days' then
+    raise exception 'INVALID_INPUT' using errcode = '22023';
+  end if;
+  return jsonb_build_object(
+    'reservations', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', r.id, 'starts_at', r.starts_at, 'ends_at', r.ends_at, 'party_size', r.party_size,
+               'status', r.status, 'previous_status', r.previous_status, 'source', r.source,
+               'notes', r.notes, 'internal_notes', r.internal_notes, 'created_at', r.created_at,
+               'contact_email', r.contact_email, 'contact_phone', r.contact_phone,
+               'table_ids', coalesce((
+                 select jsonb_agg(rt.table_id order by rt.table_id)
+                   from public.reservation_tables rt where rt.reservation_id = r.id
+               ), '[]'::jsonb),
+               'customer', case when c.id is null then null else jsonb_build_object(
+                 'id', c.id, 'name', c.name, 'phone', c.phone, 'email', c.email, 'tags', to_jsonb(c.tags),
+                 'visits_count', c.visits_count, 'no_show_count', c.no_show_count, 'cancel_count', c.cancel_count
+               ) end
+             ) order by r.starts_at, r.created_at, r.id)
+        from public.reservations r
+        left join public.customers c on c.id = r.customer_id and c.restaurant_id = r.restaurant_id
+       where r.restaurant_id = p_restaurant_id and r.starts_at >= p_from and r.starts_at < p_to
+    ), '[]'::jsonb),
+    'occupancy', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'reservation_id', rt.reservation_id, 'table_id', rt.table_id, 'starts_at', rt.starts_at, 'ends_at', rt.ends_at
+             ) order by rt.starts_at, rt.table_id)
+        from public.reservation_tables rt
+       where rt.restaurant_id = p_restaurant_id and rt.active and rt.starts_at < v_until and rt.ends_at > p_from
+    ), '[]'::jsonb),
+    'blocks', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', b.id, 'table_id', b.table_id, 'starts_at', b.starts_at, 'ends_at', b.ends_at, 'reason', b.reason
+             ) order by b.starts_at, b.id)
+        from public.blocks b
+       where b.restaurant_id = p_restaurant_id and b.starts_at < v_until and b.ends_at > p_from
+    ), '[]'::jsonb)
+  );
+end $$;
+
 -- Privilegios -----------------------------------------------------------------------------------------------------
 revoke execute on function public.reservation_by_token(text, text, boolean),
   public.customer_can_change(public.reservation_status, timestamptz, integer)
@@ -2421,7 +2498,7 @@ git commit -m "BD: enlace del comensal (ver, modificar y cancelar) y funciones d
 **Interfaces:**
 - Consumes: Tareas 1–3 (`email_outbox`, `rate_limits`, `booking_settings_of`, el trigger de encolado); del 4A, el trigger `update_customer_counters` (cuenta la visita al pasar a `completed`).
 - Produces:
-  - Solo `service_role`: `public.claim_outbox(p_limit integer) → setof public.email_outbox` (marca `sending`, gasta un intento y deja `next_attempt_at = now() + 10 min` como plazo; recupera los que se quedaron enviando; con 3 intentos, `failed`), `public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text) → void` (+15 min, +1 h, `failed`), `public.skip_outbox(p_id uuid, p_reason text) → void` y `public.outbox_email_data(p_id uuid) → jsonb {kind, to, skip, reservation{…, manage_token_hash}, customer, restaurant{…, notification_email}, zone_name, cancel_limit_hours}` (motivos de `skip`: `RESTAURANT_NOT_ACTIVE`, `NO_RECIPIENT`, `NOT_CONFIRMED`).
+  - Solo `service_role`: `public.claim_outbox(p_limit integer) → setof public.email_outbox` (marca `sending`, gasta un intento y deja `next_attempt_at = now() + 10 min` como plazo; recupera los que se quedaron enviando; con 3 intentos, `failed`), `public.finish_outbox(p_id uuid, p_ok boolean, p_provider_id text, p_error text) → void` (+15 min, +1 h, `failed`), `public.skip_outbox(p_id uuid, p_reason text) → void` y `public.outbox_email_data(p_id uuid) → jsonb {kind, to, skip, reservation{…, manage_token_hash, contact_email, contact_phone}, customer, restaurant{…, notification_email}, zone_name, cancel_limit_hours}` (destinatario del comensal y contacto: `coalesce(contacto de la reserva, ficha)`) (motivos de `skip`: `RESTAURANT_NOT_ACTIVE`, `NO_RECIPIENT`, `NOT_CONFIRMED`).
   - Panel (authenticated): `public.retry_outbox(p_restaurant_id uuid, p_id uuid) → void` (`FORBIDDEN`, `NOT_RETRYABLE`).
   - `public.run_hourly_jobs() → jsonb {reminders, completed, purged, called}` (nadie salvo su dueño; la ejecuta pg_cron) y el job `mesa-hourly` (`7 * * * *`) solo si hay `pg_cron` y `pg_net`.
 
@@ -2615,13 +2692,30 @@ describe('outbox_email_data', () => {
         kind: 'customer_confirmed',
         to: 'ana@example.com',
         skip: null,
-        reservation: { id: reservationId, status: 'confirmed', party_size: 2, locale: 'es', source: 'online', manage_token_hash: fakeTokenHash(1) },
+        reservation: {
+          id: reservationId,
+          status: 'confirmed',
+          party_size: 2,
+          locale: 'es',
+          source: 'online',
+          manage_token_hash: fakeTokenHash(1),
+          // Sin contacto propio (insertado a mano): el de la ficha.
+          contact_email: 'ana@example.com',
+          contact_phone: '+34612345678',
+        },
         customer: { name: 'Ana', email: 'ana@example.com', no_show_count: 0 },
         restaurant: { id: a, slug: 'cola', name: 'Rest cola', contact_email: 'hola@cola.es', timezone: 'Europe/Madrid' },
         cancel_limit_hours: 2,
       });
       await c.query("update public.customers set email = 'nuevo@example.com' where email = 'ana@example.com'");
       expect((await data(c, outboxId)).to).toBe('nuevo@example.com');
+      // Con contacto en la reserva (lo que se escribió al reservar), manda ese.
+      await c.query("update public.reservations set contact_email = 'ana.reserva@example.com', contact_phone = '+34699111222' where id = $1", [reservationId]);
+      expect(await data(c, outboxId)).toMatchObject({
+        to: 'ana.reserva@example.com',
+        reservation: { contact_email: 'ana.reserva@example.com', contact_phone: '+34699111222' },
+        customer: { email: 'nuevo@example.com' },
+      });
       await c.query("insert into public.email_outbox (restaurant_id, reservation_id, kind) values ($1, $2, 'restaurant_new')", [a, reservationId]);
       const toRestaurant = (await c.query("select id from public.email_outbox where kind = 'restaurant_new'")).rows[0].id;
       expect((await data(c, toRestaurant)).to).toBe('hola@cola.es');
@@ -2652,8 +2746,15 @@ describe('run_hourly_jobs', () => {
     return (await c.query('select public.run_hourly_jobs() as r')).rows[0].r;
   };
 
-  async function reservationAt(c: pg.PoolClient, restaurantId: string, n: number, hoursFromNow: number, o: { status?: 'confirmed' | 'pending' | 'seated'; notify?: boolean; createdHoursAgo?: number } = {}) {
-    const customerId = await insertCustomer(c, restaurantId, { name: `Cliente ${n}`, phone: `+3460000010${n}`, email: `c${n}@example.com` });
+  async function reservationAt(
+    c: pg.PoolClient,
+    restaurantId: string,
+    n: number,
+    hoursFromNow: number,
+    o: { status?: 'confirmed' | 'pending' | 'seated'; notify?: boolean; createdHoursAgo?: number; email?: string | null; contactEmail?: string } = {},
+  ) {
+    const email = o.email === undefined ? `c${n}@example.com` : o.email;
+    const customerId = await insertCustomer(c, restaurantId, { name: `Cliente ${n}`, phone: `+3460000010${n}`, email });
     const id = await insertReservation(c, restaurantId, {
       startsAt: new Date(Date.now() + hoursFromNow * 3_600_000).toISOString(),
       status: o.status ?? 'confirmed',
@@ -2661,23 +2762,27 @@ describe('run_hourly_jobs', () => {
       customerId,
       notifyCustomer: o.notify ?? true,
       tokenHash: fakeTokenHash(100 + n),
+      contactEmail: o.contactEmail,
     });
     await c.query("update public.reservations set created_at = now() - make_interval(hours => $2) where id = $1", [id, o.createdHoursAgo ?? 48]);
     return { id, customerId };
   }
 
-  it('recordatorio para las confirmadas de dentro de 23–25 h con avisos, creadas hace más de 6 h; solo uno', () =>
+  it('recordatorio para las confirmadas de dentro de 23–25 h con avisos y email (de la reserva o de la ficha), creadas hace más de 6 h; solo uno', () =>
     tx(async (c) => {
       const { a } = await setup(c);
       const yes = await reservationAt(c, a, 1, 24);
+      const contactOnly = await reservationAt(c, a, 7, 24, { email: null, contactEmail: 'c7.reserva@example.com' });
+      const nobody = await reservationAt(c, a, 8, 24, { email: null });
       const tooSoon = await reservationAt(c, a, 2, 22);
       const tooLate = await reservationAt(c, a, 3, 26);
       const fresh = await reservationAt(c, a, 4, 24, { createdHoursAgo: 2 });
       const quiet = await reservationAt(c, a, 5, 24, { notify: false });
       const pending = await reservationAt(c, a, 6, 24, { status: 'pending' });
-      expect(await run(c)).toMatchObject({ reminders: 1, called: false });
+      expect(await run(c)).toMatchObject({ reminders: 2, called: false });
       expect(await outboxKinds(c, yes.id)).toEqual(['customer_confirmed', 'customer_reminder']);
-      for (const other of [tooSoon, tooLate, fresh, quiet, pending]) {
+      expect(await outboxKinds(c, contactOnly.id)).toEqual(['customer_confirmed', 'customer_reminder']);
+      for (const other of [tooSoon, tooLate, fresh, quiet, pending, nobody]) {
         expect(await outboxKinds(c, other.id)).not.toContain('customer_reminder');
       }
       expect(await run(c)).toMatchObject({ reminders: 0 });
@@ -2815,6 +2920,8 @@ end $$;
 /**
  * Lo que hace falta para pintar y enviar un email de la cola, con los datos actuales: reserva, cliente, restaurante,
  * zona, ajustes, destinatario ("to") y, si ya no toca enviarlo, el motivo ("skip"). null si la fila no existe.
+ * Al comensal se le escribe al contacto de la reserva y, si no tiene, al email de la ficha; reservation.contact_email
+ * y contact_phone ya llevan ese respaldo (los usan los avisos al restaurante y su reply-to).
  */
 create or replace function public.outbox_email_data(p_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -2838,7 +2945,7 @@ begin
   s := public.booking_settings_of(o.restaurant_id);
   v_customer_kind := o.kind::text like 'customer\_%';
   if v_customer_kind then
-    v_to := case when v.notify_customer and c.anonymized_at is null then c.email end;
+    v_to := case when v.notify_customer and c.anonymized_at is null then coalesce(v.contact_email, c.email) end;
   else
     v_to := case when s.notify_restaurant then coalesce(s.notification_email, r.contact_email) end;
   end if;
@@ -2854,7 +2961,8 @@ begin
     'reservation', jsonb_build_object(
       'id', v.id, 'status', v.status, 'starts_at', v.starts_at, 'ends_at', v.ends_at, 'party_size', v.party_size,
       'notes', v.notes, 'locale', v.locale, 'source', v.source, 'updated_at', v.updated_at,
-      'manage_token_hash', v.manage_token_hash),
+      'manage_token_hash', v.manage_token_hash,
+      'contact_email', coalesce(v.contact_email, c.email), 'contact_phone', coalesce(v.contact_phone, c.phone)),
     'customer', case when c.id is null then null else jsonb_build_object(
       'name', c.name, 'email', c.email, 'phone', c.phone, 'tags', to_jsonb(c.tags),
       'visits_count', c.visits_count, 'no_show_count', c.no_show_count, 'cancel_count', c.cancel_count) end,
@@ -2876,7 +2984,7 @@ end $$;
 
 /**
  * Tarea horaria (pg_cron, actor «system»): recordatorios de las confirmadas que empiezan dentro de 23–25 h (creadas
- * hace más de 6 h, con avisos y email), cierre automático de las «en mesa» 2 h después de acabar (cuenta como visita),
+ * hace más de 6 h, con avisos y email de contacto de la reserva o de la ficha), cierre automático de las «en mesa» 2 h después de acabar (cuenta como visita),
  * limpieza del límite de intentos y aviso a la app para que vacíe la cola. Sin pg_net o sin los secretos de Vault
  * (p. ej., en la BD de pruebas) no llama a nadie. Devuelve lo que ha hecho.
  */
@@ -2895,8 +3003,8 @@ begin
   select x.restaurant_id, x.id, 'customer_reminder'
     from public.reservations x
     join public.restaurants r on r.id = x.restaurant_id and r.status = 'active'
-    join public.customers c on c.id = x.customer_id and c.restaurant_id = x.restaurant_id and c.email is not null
-   where x.status = 'confirmed' and x.notify_customer
+    left join public.customers c on c.id = x.customer_id and c.restaurant_id = x.restaurant_id
+   where x.status = 'confirmed' and x.notify_customer and coalesce(x.contact_email, c.email) is not null
      and x.starts_at between now() + interval '23 hours' and now() + interval '25 hours'
      and x.created_at < now() - interval '6 hours'
   on conflict do nothing;
@@ -3091,21 +3199,71 @@ git commit -m "Pruebas: dos altas online a la vez en la última mesa online"
 - Modify: `src/lib/reservations/codes.ts`
 - Create (prueba): `src/lib/reservations/codes.test.ts`
 - Modify: `src/lib/reservations/data.ts`
+- Modify: `src/components/reservations/ReservationItem.tsx`
+- Modify: `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`
 - Modify: `src/lib/env.ts`
 - Modify: `src/lib/env.test.ts`
 - Modify: `.env.example`
 
 **Interfaces:**
-- Consumes: Tarea 1 (columnas `online_enabled`, `notify_restaurant`, `notification_email`).
+- Consumes: Tarea 1 (columnas `online_enabled`, `notify_restaurant`, `notification_email`; `contact_email` y `contact_phone` de las reservas), Tarea 3 (`get_booking_day` con el contacto de cada reserva).
 - Produces:
   - `BookingSettings` gana `onlineEnabled: boolean`, `notifyRestaurant: boolean`, `notificationEmail: string | null` (y `DEFAULT_BOOKING_SETTINGS`, `SettingsRow`, `toBookingSettings`, el `select` de `loadBookingConfig`).
   - `SOURCE_LABELS_ES.online = 'Online'`.
+  - `PanelReservation` gana `contactEmail` y `contactPhone` (contacto de la reserva, de `get_booking_day`) y `reservationContact(r) → { email, phone }` (el de la reserva o, si falta, el de la ficha) en `src/lib/reservations/rows.ts`; la lista del día y la ficha de la reserva enseñan ese contacto.
   - En `src/lib/env.ts` (se leen al usarlas; el build no las necesita): `TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SECRET_KEY`, `manageTokenSecret() → string` (≥ 32; obligatoria en producción; fija en desarrollo), `cronSecret() → string | null`, `turnstileKeys() → { siteKey, secretKey } | null` (de prueba fuera de producción), `reservationsFromAddress() → string` (por defecto `reservas@fbytesolutions.com`).
   - `.env.example` con las cinco variables nuevas, sin valores reales.
 
 Lee antes `src/lib/env.ts`, `src/lib/reservations/settings.ts`, `src/lib/reservations/rows.ts` y `src/lib/reservations/data.ts`.
 
 - [ ] **Step 1: Escribe las pruebas que fallan**
+
+En `src/lib/reservations/rows.test.ts`, sustituye:
+
+````ts
+import { parseBookingDay, toBookingSettings, toBookingTables, toExceptionConfigs, toServiceConfigs } from './rows';
+````
+
+por:
+
+````ts
+import { parseBookingDay, reservationContact, toBookingSettings, toBookingTables, toExceptionConfigs, toServiceConfigs } from './rows';
+````
+
+En `src/lib/reservations/rows.test.ts`, sustituye:
+
+````ts
+      customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip', 'raro'], visits_count: 3, no_show_count: 1, cancel_count: 0 },
+    },
+````
+
+por:
+
+````ts
+      customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip', 'raro'], visits_count: 3, no_show_count: 1, cancel_count: 0 },
+      contact_email: 'ana.reserva@example.com',
+      contact_phone: null,
+    },
+````
+
+En `src/lib/reservations/rows.test.ts`, sustituye:
+
+````ts
+      customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip'], visitsCount: 3, noShowCount: 1, cancelCount: 0 },
+    });
+````
+
+por:
+
+````ts
+      customer: { id: 'c1', name: 'Ana', phone: '+34612345678', email: null, tags: ['vip'], visitsCount: 3, noShowCount: 1, cancelCount: 0 },
+      contactEmail: 'ana.reserva@example.com',
+      contactPhone: null,
+    });
+    // El contacto de la reserva y, lo que falte, el de la ficha.
+    expect(reservationContact(d.reservations[0])).toEqual({ email: 'ana.reserva@example.com', phone: '+34612345678' });
+    expect(reservationContact({ contactEmail: null, contactPhone: null, customer: null })).toEqual({ email: null, phone: null });
+````
 
 En `src/lib/reservations/rows.test.ts`, sustituye:
 
@@ -3221,7 +3379,7 @@ describe('variables del Hito 4B (se leen al usarlas)', () => {
 - [ ] **Step 2: Comprueba que fallan**
 
 Run: `pnpm test:unit src/lib/reservations src/lib/env.test.ts`
-Expected: FAIL: en `rows.test.ts`, `expected {…} to deeply equal {…}` (faltan los campos nuevos); en `env.test.ts`, `manageTokenSecret is not a function`; en `codes.test.ts`, `online: "Web"`.
+Expected: FAIL: en `rows.test.ts`, `reservationContact is not a function` y `expected {…} to deeply equal {…}` (faltan los campos nuevos); en `env.test.ts`, `manageTokenSecret is not a function`; en `codes.test.ts`, `online: "Web"`.
 
 - [ ] **Step 3: Implementa**
 
@@ -3258,6 +3416,162 @@ por:
   notifyRestaurant: true,
   notificationEmail: null,
 };
+````
+
+En `src/lib/reservations/rows.ts`, sustituye:
+
+````ts
+  tableIds: string[];
+  customer: CustomerSummary | null;
+};
+````
+
+por:
+
+````ts
+  tableIds: string[];
+  customer: CustomerSummary | null;
+  /** Hito 4B: el email y el teléfono que se escribieron al reservar (null en las anteriores y en los walk-ins). */
+  contactEmail: string | null;
+  contactPhone: string | null;
+};
+````
+
+En `src/lib/reservations/rows.ts`, sustituye:
+
+````ts
+          cancel_count: int,
+        })
+        .nullable(),
+    }),
+  ),
+````
+
+por:
+
+````ts
+          cancel_count: int,
+        })
+        .nullable(),
+      contact_email: z.string().nullable(),
+      contact_phone: z.string().nullable(),
+    }),
+  ),
+````
+
+En `src/lib/reservations/rows.ts`, sustituye:
+
+````ts
+        cancelCount: r.customer.cancel_count,
+      },
+    })),
+````
+
+por:
+
+````ts
+        cancelCount: r.customer.cancel_count,
+      },
+      contactEmail: r.contact_email,
+      contactPhone: r.contact_phone,
+    })),
+````
+
+En `src/lib/reservations/rows.ts`, sustituye:
+
+````ts
+export type ZoneRow = { id: string; name: string; position: number };
+````
+
+por:
+
+````ts
+/** A quién se escribe o se llama por esta reserva: su contacto y, lo que falte, el de la ficha del cliente. */
+export function reservationContact(r: Pick<PanelReservation, 'contactEmail' | 'contactPhone' | 'customer'>): { email: string | null; phone: string | null } {
+  return { email: r.contactEmail ?? r.customer?.email ?? null, phone: r.contactPhone ?? r.customer?.phone ?? null };
+}
+
+export type ZoneRow = { id: string; name: string; position: number };
+````
+
+En `src/components/reservations/ReservationItem.tsx`, sustituye:
+
+````tsx
+import type { PanelReservation } from '@/lib/reservations/rows';
+````
+
+por:
+
+````tsx
+import { reservationContact, type PanelReservation } from '@/lib/reservations/rows';
+````
+
+En `src/components/reservations/ReservationItem.tsx`, sustituye:
+
+````tsx
+          {r.customer?.phone && ` · ${formatPhoneDisplay(r.customer.phone)}`}
+````
+
+por:
+
+````tsx
+          {phone && ` · ${formatPhoneDisplay(phone)}`}
+````
+
+En `src/components/reservations/ReservationItem.tsx`, sustituye:
+
+````tsx
+  const name = reservationName(r);
+  return (
+````
+
+por:
+
+````tsx
+  const name = reservationName(r);
+  const { phone } = reservationContact(r);
+  return (
+````
+
+En `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`, sustituye:
+
+````tsx
+import { formatPhoneDisplay } from '@/lib/reservations/phone';
+````
+
+por:
+
+````tsx
+import { formatPhoneDisplay } from '@/lib/reservations/phone';
+import { reservationContact } from '@/lib/reservations/rows';
+````
+
+En `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`, sustituye:
+
+````tsx
+  const name = reservationName(r);
+````
+
+por:
+
+````tsx
+  const name = reservationName(r);
+  // El contacto de esta reserva (lo que se escribió al reservar) y, lo que falte, el de la ficha.
+  const contact = reservationContact(r);
+````
+
+En `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`, sustituye:
+
+````tsx
+            {r.customer.phone && ` · ${formatPhoneDisplay(r.customer.phone)}`}
+            {r.customer.email && ` · ${r.customer.email}`}
+````
+
+por:
+
+````tsx
+            {contact.phone && ` · ${formatPhoneDisplay(contact.phone)}`}
+            {contact.email && ` · ${contact.email}`}
 ````
 
 En `src/lib/reservations/rows.ts`, sustituye:
@@ -3443,7 +3757,7 @@ Expected: PASS: todas las de `src/lib/reservations` (con `codes.test.ts`, nueva)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add src/lib/reservations/settings.ts src/lib/reservations/rows.ts src/lib/reservations/rows.test.ts src/lib/reservations/codes.ts src/lib/reservations/codes.test.ts src/lib/reservations/data.ts src/lib/env.ts src/lib/env.test.ts .env.example
+git add src/lib/reservations/settings.ts src/lib/reservations/rows.ts src/lib/reservations/rows.test.ts src/lib/reservations/codes.ts src/lib/reservations/codes.test.ts src/lib/reservations/data.ts src/components/reservations/ReservationItem.tsx 'src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx' src/lib/env.ts src/lib/env.test.ts .env.example
 git commit -m "App: ajustes de la reserva online, origen «Online» y variables del Hito 4B"
 ```
 
@@ -5868,6 +6182,7 @@ export type RestaurantEmailProps = {
     locale: Locale;
     timeZone: string;
   };
+  /** Ficha del cliente (nombre y avisos) con el teléfono y el email del contacto de la reserva (los pone buildOutboxEmail). */
   customer: CustomerSummary | null;
 };
 
@@ -5989,7 +6304,7 @@ git commit -m "Plantillas de los emails de reservas: comensal en seis idiomas y 
 - Produces:
   - `sendEmail(input: { to, subject, react, replyTo?, from?, attachments?: EmailAttachment[], idempotencyKey? }) → SendResult`; `type EmailAttachment = { filename, content, contentType }`; los errores son códigos (`error.name` de Resend, `NETWORK`, `EMAIL_NOT_CONFIGURED`), nunca el mensaje.
   - `src/lib/email/outbox-data.ts`: `outboxEmailDataSchema` y `type OutboxEmailData` (instantes en ms, camelCase).
-  - `src/lib/email/outbox-email.tsx`: `type BuiltEmail = { to, subject, react, replyTo?, attachments? }` y `buildOutboxEmail(data & { to }, { site, manageUrl, mediaUrl, nowMs }) → BuiltEmail` (`reserva.ics` en confirmada, modificada y recordatorio; reply-to del restaurante al comensal y del cliente al restaurante).
+  - `src/lib/email/outbox-email.tsx`: `type BuiltEmail = { to, subject, react, replyTo?, attachments? }` y `buildOutboxEmail(data & { to }, { site, manageUrl, mediaUrl, nowMs }) → BuiltEmail` (`reserva.ics` en confirmada, modificada y recordatorio; reply-to del restaurante al comensal y del contacto de la reserva al restaurante, que también enseña ese teléfono y email).
   - `src/lib/email/fixtures.ts`: `SAMPLE_OUTBOX_DATA` (solo pruebas).
   - `src/lib/email/deliver.ts` (`server-only`): `type DeliveryStats = { claimed, sent, failed, skipped }`, `deliverOutbox({ limit?, admin?, send?, now? }) → Promise<DeliveryStats>` (nunca lanza) y `drainOutbox({ batchSize?, maxBatches?, … })`.
 
@@ -6072,13 +6387,18 @@ describe('email de la cola', () => {
     expect(cancelled.replyTo).toBe('avisos@lataberna.es');
   });
 
-  it('al restaurante: en castellano, botón al panel y reply-to del cliente', async () => {
-    const email = buildOutboxEmail(parse({ kind: 'restaurant_new', to: 'hola@lataberna.es' }), ctx);
+  it('al restaurante: en castellano, botón al panel y el contacto de la reserva (también de reply-to)', async () => {
+    // La ficha es la de Ana (ana@example.com), pero en esta reserva escribió otro email: manda el de la reserva.
+    const reservation = { ...SAMPLE_OUTBOX_DATA.reservation, contact_email: 'ana.reserva@example.com' };
+    const email = buildOutboxEmail(parse({ kind: 'restaurant_new', to: 'hola@lataberna.es', reservation }), ctx);
     expect(email.to).toBe('hola@lataberna.es');
     expect(email.subject).toBe('Nueva reserva online: Ana García, Viernes, 14 de junio a las 21:00 (2 personas)');
-    expect(email.replyTo).toBe('ana@example.com');
+    expect(email.replyTo).toBe('ana.reserva@example.com');
     expect(email.attachments).toBeUndefined();
-    expect(await render(email.react)).toContain('https://mesa.test/panel/22222222-2222-4222-8222-222222222222/reservas/11111111-1111-4111-8111-111111111111');
+    const html = await render(email.react);
+    expect(html).toContain('https://mesa.test/panel/22222222-2222-4222-8222-222222222222/reservas/11111111-1111-4111-8111-111111111111');
+    expect(html).toContain('ana.reserva@example.com');
+    expect(html).not.toContain('ana@example.com');
   });
 });
 ````
@@ -6328,6 +6648,9 @@ export const outboxEmailDataSchema = z
       source: z.enum(RESERVATION_SOURCES),
       updated_at: instant,
       manage_token_hash: text,
+      // Contacto de la reserva (si no tiene, el de la ficha): lo resuelve la BD.
+      contact_email: text,
+      contact_phone: text,
     }),
     customer: z
       .object({
@@ -6372,6 +6695,8 @@ export const outboxEmailDataSchema = z
       source: d.reservation.source,
       updatedMs: d.reservation.updated_at,
       manageTokenHash: d.reservation.manage_token_hash,
+      contactEmail: d.reservation.contact_email,
+      contactPhone: d.reservation.contact_phone,
     },
     customer: d.customer && {
       name: d.customer.name,
@@ -6422,8 +6747,9 @@ export type BuiltEmail = { to: string; subject: string; react: ReactElement; rep
 
 /**
  * Email listo para enviar a partir de los datos actuales de la cola. Al comensal: en su idioma, con el enlace (si se
- * pudo generar) y el .ics; reply-to, el restaurante. Al restaurante: en castellano, con el botón al panel; reply-to,
- * el cliente (para contestarle directamente).
+ * pudo generar) y el .ics; reply-to, el restaurante. Al restaurante: en castellano, con el botón al panel y el
+ * contacto de la reserva (lo que escribió el comensal; si no, el de la ficha); reply-to, ese email (para contestarle
+ * directamente).
  */
 export function buildOutboxEmail(
   data: OutboxEmailData & { to: string },
@@ -6438,13 +6764,13 @@ export function buildOutboxEmail(
       restaurantName: r.name,
       panelUrl: `${ctx.site}/panel/${r.id}/reservas/${v.id}`,
       reservation: { status: v.status, startMs: v.startMs, partySize: v.partySize, zoneName: data.zoneName, notes: v.notes, locale: v.locale, timeZone: r.timezone },
-      customer: data.customer && { id: '', ...data.customer },
+      customer: data.customer && { id: '', ...data.customer, email: v.contactEmail, phone: v.contactPhone },
     };
     return {
       to: data.to,
       subject: restaurantEmailSubject(props),
       react: <RestaurantBookingEmail {...props} />,
-      replyTo: data.customer?.email ?? undefined,
+      replyTo: v.contactEmail ?? undefined,
     };
   }
   const kind = data.kind;
@@ -6522,6 +6848,8 @@ export const SAMPLE_OUTBOX_DATA = {
     source: 'online',
     updated_at: '2030-06-01T08:00:00Z',
     manage_token_hash: 'a'.repeat(64),
+    contact_email: 'ana@example.com',
+    contact_phone: '+34612345678',
   },
   customer: { name: 'Ana García', email: 'ana@example.com', phone: '+34612345678', tags: ['vip'], visits_count: 1, no_show_count: 0, cancel_count: 0 },
   restaurant: {
@@ -10188,7 +10516,7 @@ por:
 ````ts
   [/customers_email_check/, 'Ese email no parece correcto.'],
   // Hito 4B: reserva online y emails
-  [/NO_CUSTOMER_EMAIL/, 'Este cliente no tiene email: no podemos enviarle avisos.'],
+  [/NO_CUSTOMER_EMAIL/, 'Ni la reserva ni la ficha del cliente tienen email: no podemos enviar avisos.'],
   [/NOT_RETRYABLE/, 'Ese email ya no se puede reintentar. Recarga la página.'],
   [/booking_settings_notification_email_check/, 'Ese email no parece correcto.'],
 ];
@@ -10339,7 +10667,7 @@ por:
 
 ````ts
       const startsAt = startForEdit(config, Number.isFinite(currentMs) ? currentMs : null, d.date, d.time);
-      // La casilla de avisos solo viaja si el formulario la enseña (cliente con email): si no, no se tocan.
+      // La casilla de avisos solo viaja si el formulario la enseña (reserva con email de contacto): si no, no se tocan.
       const notify = fd.has('notifyShown') ? field(fd, 'notifyCustomer') === 'on' : null;
       const { error } = await supabase.rpc('update_panel_reservation', {
 ````
@@ -10773,11 +11101,11 @@ git commit -m "Vista del día: pendientes de confirmar arriba y pendientes de ot
 - Modify: `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`
 
 **Interfaces:**
-- Consumes: Tareas 1 (`EMAIL_KIND_LABELS_ES`, `EMAIL_STATUS_LABELS_ES`, `failedEmailText`, `EmailKind`, `EmailStatus`), 23 (`retryEmail`, `ReservationForm` con `notify`).
+- Consumes: Tareas 1 (`EMAIL_KIND_LABELS_ES`, `EMAIL_STATUS_LABELS_ES`, `failedEmailText`, `EmailKind`, `EmailStatus`), 6 (`contact` = `reservationContact(r)` en la ficha), 23 (`retryEmail`, `ReservationForm` con `notify`).
 - Produces:
   - `type ReservationEmail = { id, kind, status, createdMs, sentMs }` y `getReservationEmails(restaurantId, reservationId) → { notifyCustomer, emails }` en `src/lib/reservations/data.ts`.
   - `ReservationEmails({ restaurantId, emails, timeZone, readOnly })` y `EmailRetryButton({ restaurantId, outboxId, label })` (cliente).
-  - La ficha enseña la sección «Emails» y pasa `notify` al formulario de cambios (cliente con email, no walk-in, restaurante publicado).
+  - La ficha enseña la sección «Emails» y pasa `notify` al formulario de cambios (email de contacto de la reserva o de la ficha con `reservationContact`, no walk-in, restaurante publicado).
 
 Lee antes `src/app/panel/[restaurantId]/reservas/[reservationId]/page.tsx`.
 
@@ -11056,9 +11384,9 @@ por:
 
 ````tsx
   const editable = isActiveStatus(r.status) && !ctx.readOnly;
-  // Casilla de avisos al cambiarla: cliente con email, reserva que no es walk-in y restaurante publicado.
+  // Casilla de avisos al cambiarla: email de contacto (de la reserva o de la ficha), no walk-in y restaurante publicado.
   const notify =
-    r.customer?.email && r.source !== 'walk_in' && ctx.restaurant.status === 'active' ? { email: r.customer.email, checked: mail.notifyCustomer } : null;
+    contact.email && r.source !== 'walk_in' && ctx.restaurant.status === 'active' ? { email: contact.email, checked: mail.notifyCustomer } : null;
 
 ````
 
@@ -11218,7 +11546,7 @@ por:
 - [ ] **Step 2: Comprueba**
 
 Run: `pnpm test && pnpm lint && pnpm typecheck && NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=dummy pnpm build`
-Expected: `Tests  858 passed (858)` (593 unitarias en 86 archivos + 265 de BD en 17 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
+Expected: `Tests  865 passed (865)` (593 unitarias en 86 archivos + 272 de BD en 17 archivos); lint y typecheck sin errores; el build termina y lista `ƒ /[slug]/reservar`, `ƒ /[slug]/reserva/[token]`, `ƒ /[slug]/privacidad` y `ƒ /api/cron/hourly`, sin variables nuevas.
 
 - [ ] **Step 3: Commit**
 
