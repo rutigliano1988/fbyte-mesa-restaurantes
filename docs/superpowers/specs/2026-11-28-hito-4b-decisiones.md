@@ -81,6 +81,7 @@
     - Destinatarios y subencargados: Supabase (UE), Vercel, Resend y Cloudflare Turnstile, con transferencias amparadas en cláusulas tipo o el Marco de Privacidad de Datos.
     - Derechos y reclamación ante la AEPD.
     - Enlazada desde el pie de la mini-web, junto al aviso legal.
+    - Corrección (30/11): la política incluye también la seguridad del formulario (Turnstile y huella de la IP, 24 h, interés legítimo), el historial de la ficha de cliente (interés legítimo), el carácter obligatorio de los datos, las transferencias con su garantía y cómo retirar el consentimiento. Por decisión del usuario, la pista de las notas ya no menciona las alergias (datos de salud): se tratan en persona con el personal.
 38. **Botón «Reservar»** en la mini-web (destacado, junto a «Ver carta») y en la cabecera de la carta, si la reserva online está activada y hay al menos una mesa online. El JSON-LD `Restaurant` añade `acceptsReservations` con la URL de reservar.
 39. **Errores** (voz neutra de páginas públicas, en el idioma del comensal):
     - Hora ocupada: «Vaya, esa hora se acaba de ocupar. Te enseño las más cercanas».
