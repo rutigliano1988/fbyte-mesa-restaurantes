@@ -5,6 +5,7 @@ import { NewTableForm, NewZoneForm, TableEditor, ZoneEditor } from '@/components
 import { SectionCard } from '@/components/ui/SectionCard';
 import { requirePanelAccess } from '@/lib/auth/guards';
 import { compareTablesForDisplay } from '@/lib/reservations/availability';
+import { dbError } from '@/lib/db-errors';
 import { BOOKING_LIMITS } from '@/lib/reservations/codes';
 import { getBookingConfig } from '@/lib/reservations/data';
 import { createClient } from '@/lib/supabase/server';
@@ -16,8 +17,11 @@ export default async function BookingSettingsPage({ params }: { params: Promise<
   const ctx = await requirePanelAccess(restaurantId, 'settings.booking');
   const config = await getBookingConfig(restaurantId);
   const supabase = await createClient();
-  const { data: restaurant } = await supabase.from('restaurants').select('contact_email').eq('id', restaurantId).maybeSingle();
-  const contactEmail = (restaurant as { contact_email: string | null } | null)?.contact_email ?? null;
+  const { data: restaurant, error: contactError } = await supabase.from('restaurants').select('contact_email').eq('id', restaurantId).maybeSingle();
+  // undefined = no se ha podido leer (el formulario enseña un texto neutro); null = el local no tiene email.
+  let contactEmail: string | null | undefined;
+  if (contactError) dbError('bookingSettingsPage', contactError);
+  else contactEmail = (restaurant as { contact_email: string | null } | null)?.contact_email ?? null;
   const readOnly = ctx.readOnly;
   const tables = [...config.tables].sort(compareTablesForDisplay);
 

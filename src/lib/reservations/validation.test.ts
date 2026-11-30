@@ -73,6 +73,18 @@ describe('ajustes de reserva', () => {
     });
   });
 
+  it('casillas de la reserva online: «on» = true, ausente = false', () => {
+    expect(bookingSettingsSchema.parse({ ...base, notifyRestaurant: 'on' })).toMatchObject({ notifyRestaurant: true, onlineEnabled: true });
+    const withoutOnline: Record<string, string> = { ...base };
+    delete withoutOnline.onlineEnabled;
+    expect(bookingSettingsSchema.parse(withoutOnline)).toMatchObject({ onlineEnabled: false });
+  });
+
+  it('email para avisos de más de 254 caracteres: error', () => {
+    const long = `${'a'.repeat(250)}@x.es`;
+    expect(errors(bookingSettingsSchema, { ...base, notificationEmail: long })).toEqual({ notificationEmail: 'Ese email no parece correcto.' });
+  });
+
   it('email para avisos: vacío = el del local; si se escribe, en minúsculas y válido', () => {
     expect(bookingSettingsSchema.parse({ ...base, notificationEmail: ' Avisos@LaTaberna.es ' })).toMatchObject({ notificationEmail: 'avisos@lataberna.es' });
     expect(errors(bookingSettingsSchema, { ...base, notificationEmail: 'sin-arroba' })).toEqual({ notificationEmail: 'Ese email no parece correcto.' });

@@ -24,7 +24,8 @@ export function refreshRestaurant(_restaurantId: string, slug: string, allPublic
 /**
  * Esqueleto de las acciones del panel: comprueba permiso (no en modo soporte ni con el restaurante desactivado),
  * ejecuta fn con la sesión del usuario (RLS) y, si va bien, refresca.
- * publicData: false → lo que cambia no sale en la web (reservas, mesas, ajustes): solo se refresca el panel.
+ * publicData: false → lo que cambia no sale en la web (reservas, zonas): solo se refresca el panel. Mesas y ajustes de
+ * reserva sí la tocan (el botón «Reservar»): invalidan también la mini-web.
  */
 export async function runPanelAction(
   restaurantId: string,

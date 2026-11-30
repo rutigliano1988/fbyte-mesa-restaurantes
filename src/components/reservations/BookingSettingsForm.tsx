@@ -17,9 +17,16 @@ export function BookingSettingsForm({
 }: {
   restaurantId: string;
   settings: BookingSettings;
-  contactEmail: string | null;
+  contactEmail: string | null | undefined;
   readOnly: boolean;
 }) {
+  // undefined: no hemos podido leer el email del local.
+  const contactEmailHint =
+    contactEmail === undefined
+      ? 'Si lo dejas vacío, usamos el email del local.'
+      : contactEmail
+        ? `Si lo dejas vacío, usamos el del local: ${contactEmail}.`
+        : 'Si lo dejas vacío, usamos el email del local (ahora no tienes ninguno).';
   return (
     <ActionForm action={saveBookingSettings} hidden={{ restaurantId }} readOnly={readOnly} submitLabel="Guardar ajustes">
       <FormSelect label="Duración de una reserva" name="defaultDuration" defaultValue={String(settings.defaultDurationMin)} options={durations} />
@@ -45,10 +52,12 @@ export function BookingSettingsForm({
       </fieldset>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-bold">Reserva online</legend>
-        <FormCheckbox name="onlineEnabled" label="Aceptar reservas desde tu web (botón «Reservar»)" defaultChecked={settings.onlineEnabled} />
-        <p className="text-sm text-muted">
-          Solo se ofrecen las mesas marcadas como «se reserva online». Si apagas la reserva online, los clientes pueden seguir cancelando con el enlace de su email.
-        </p>
+        <FormCheckbox
+          name="onlineEnabled"
+          label="Aceptar reservas desde tu web (botón «Reservar»)"
+          defaultChecked={settings.onlineEnabled}
+          hint="Solo se ofrecen las mesas marcadas como «se reserva online». Si apagas la reserva online, los clientes pueden seguir cancelando con el enlace de su email."
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Antelación mínima (minutos)" name="minAdvanceMin" type="number" min={0} max={10080} defaultValue={String(settings.minAdvanceMin)} />
           <FormField label="Hasta cuántos días antes" name="maxAdvanceDays" type="number" min={1} max={365} defaultValue={String(settings.maxAdvanceDays)} />
@@ -74,13 +83,13 @@ export function BookingSettingsForm({
       </fieldset>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-bold">Avisos por email al restaurante</legend>
-        <FormCheckbox name="notifyRestaurant" label="Avisarnos por email de las reservas, cambios y cancelaciones que hagan los clientes" defaultChecked={settings.notifyRestaurant} />
+        <FormCheckbox name="notifyRestaurant" label="Recibir un email cuando un cliente reserve, cambie o cancele" defaultChecked={settings.notifyRestaurant} />
         <FormField
           label="Email para avisos de reservas (opcional)"
           name="notificationEmail"
           type="email"
           defaultValue={settings.notificationEmail ?? ''}
-          hint={contactEmail ? `Si lo dejas vacío, usamos el del local: ${contactEmail}.` : 'Si lo dejas vacío, usamos el email del local (ahora no tienes ninguno).'}
+          hint={contactEmailHint}
         />
       </fieldset>
     </ActionForm>

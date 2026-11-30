@@ -142,9 +142,10 @@ export function FormTextArea({
   );
 }
 
-export function FormCheckbox({ name, label, defaultChecked }: { name: string; label: ReactNode; defaultChecked?: boolean }) {
+export function FormCheckbox({ name, label, defaultChecked, hint }: { name: string; label: ReactNode; defaultChecked?: boolean; hint?: string }) {
   const { state } = useActionForm();
   const errId = `f-${name}-err`;
+  const hintId = `f-${name}-hint`;
   const invalid = !!state.fieldErrors?.[name];
   return (
     <div className="flex flex-col gap-1.5">
@@ -154,11 +155,16 @@ export function FormCheckbox({ name, label, defaultChecked }: { name: string; la
           name={name}
           defaultChecked={defaultChecked}
           aria-invalid={invalid}
-          aria-describedby={invalid ? errId : undefined}
+          aria-describedby={invalid ? errId : hint ? hintId : undefined}
           className="mt-1 size-4 accent-navy"
         />
         <span>{label}</span>
       </label>
+      {hint && (
+        <p id={hintId} className="text-sm text-muted">
+          {hint}
+        </p>
+      )}
       <FormFieldError name={name} id={errId} />
     </div>
   );
