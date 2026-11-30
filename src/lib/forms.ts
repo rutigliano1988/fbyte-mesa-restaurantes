@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** Texto de los errores inesperados que llegan al panel (una acción que lanza, una red que falla). */
+export const GENERIC_ERROR = 'Algo ha fallado. Vuelve a intentarlo en un momento.';
+
 export type FormState = {
   error?: string;
   fieldErrors?: Record<string, string>;

@@ -14,7 +14,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { Notice } from '@/components/ui/Notice';
 import { reorderMenuEntries, type ReorderEntity } from '@/lib/actions/menu';
-import { DRAG_INSTRUCTIONS, dragAnnouncements, dropId, GENERIC_ERROR, moveAnnouncement, moveId } from '@/lib/menu/sortable';
+import { GENERIC_ERROR } from '@/lib/forms';
+import { DRAG_INSTRUCTIONS, dragAnnouncements, dropId, moveAnnouncement, moveId } from '@/lib/menu/sortable';
 
 export type SortableEntry = { id: string; label: string; content: ReactNode };
 

@@ -2,7 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from 'react';
 import { setDishUnavailable } from '@/lib/actions/dishes';
-import { GENERIC_ERROR } from '@/lib/menu/sortable';
+import { GENERIC_ERROR } from '@/lib/forms';
 
 /** Interruptor de «Agotado», grande para usarlo con el móvil en pleno servicio. Cambia al momento y se guarda detrás. */
 export function UnavailableSwitch({

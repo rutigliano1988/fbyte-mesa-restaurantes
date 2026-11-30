@@ -3,7 +3,7 @@
 import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
 import { buttonClass } from '@/components/ui/Button';
 import { changeReservationStatus, undoReservationStatus } from '@/lib/actions/reservations';
-import { GENERIC_ERROR } from '@/lib/menu/sortable';
+import { GENERIC_ERROR } from '@/lib/forms';
 import { STATUS_LABELS_ES, STATUS_STYLES, type ReservationStatus } from '@/lib/reservations/codes';
 import { shouldIgnoreClick } from '@/lib/reservations/click-guard';
 import { canUndo, nextActions, undoLabel } from '@/lib/reservations/transitions';

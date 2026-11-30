@@ -1,5 +1,6 @@
 import 'server-only';
 import type { EmailKind, EmailStatus } from '@/lib/email/outbox-rules';
+import { dbError } from '@/lib/db-errors';
 import { createClient } from '@/lib/supabase/server';
 import type { SupabaseServerClient } from '@/lib/actions/run';
 import type { BookingTable } from './availability';
@@ -121,8 +122,11 @@ export async function countTables(restaurantId: string): Promise<number> {
 
 export type ReservationEmail = { id: string; kind: EmailKind; status: EmailStatus; createdMs: number; sentMs: number | null };
 
+/** `failed`: no se pudo leer (ya registrado); la ficha sigue y la sección lo dice. */
+export type ReservationEmails = { failed: false; notifyCustomer: boolean; emails: ReservationEmail[] } | { failed: true };
+
 /** Si el cliente recibe avisos y el historial de emails de una reserva (RLS: miembros con reservations.manage). */
-export async function getReservationEmails(restaurantId: string, reservationId: string): Promise<{ notifyCustomer: boolean; emails: ReservationEmail[] }> {
+export async function getReservationEmails(restaurantId: string, reservationId: string): Promise<ReservationEmails> {
   const supabase = await createClient();
   const [reservation, outbox] = await Promise.all([
     supabase.from('reservations').select('notify_customer').eq('id', reservationId).eq('restaurant_id', restaurantId).maybeSingle(),
@@ -134,10 +138,13 @@ export async function getReservationEmails(restaurantId: string, reservationId: 
       .order('created_at')
       .order('kind'),
   ]);
-  if (reservation.error) throw new Error(`reservations: ${reservation.error.message}`);
-  if (outbox.error) throw new Error(`email_outbox: ${outbox.error.message}`);
+  if (reservation.error || outbox.error) {
+    dbError('reservas.emails', reservation.error ?? outbox.error);
+    return { failed: true };
+  }
   const rows = (outbox.data ?? []) as { id: string; kind: EmailKind; status: EmailStatus; created_at: string; sent_at: string | null }[];
   return {
+    failed: false,
     notifyCustomer: (reservation.data as { notify_customer: boolean } | null)?.notify_customer ?? false,
     emails: rows.map((e) => ({ id: e.id, kind: e.kind, status: e.status, createdMs: Date.parse(e.created_at), sentMs: e.sent_at ? Date.parse(e.sent_at) : null })),
   };

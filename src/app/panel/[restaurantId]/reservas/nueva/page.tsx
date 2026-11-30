@@ -8,6 +8,7 @@ import { requirePanelAccess } from '@/lib/auth/guards';
 import { can } from '@/lib/permissions';
 import { getBookingConfig, getBookingDay } from '@/lib/reservations/data';
 import { currentServiceDate, servicesForDate, slotMinutes } from '@/lib/reservations/day';
+import { restaurantCanNotify } from '@/lib/reservations/emails';
 import { dateParam, formatDayEs } from '@/lib/reservations/time';
 import { minutesToTime, timeToMinutes } from '@/lib/schedule';
 
@@ -67,7 +68,7 @@ export default async function NewReservationPage({
             occupancy={day.occupancy}
             blocks={day.blocks}
             settings={config.settings}
-            canNotify={ctx.restaurant.status === 'active'}
+            canNotify={restaurantCanNotify(ctx.restaurant.status)}
             initial={{
               time,
               partySize,

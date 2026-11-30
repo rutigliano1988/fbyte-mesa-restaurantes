@@ -46,5 +46,3 @@ export function dragAnnouncements(label: (id: string) => string, order: readonly
 export function moveAnnouncement(name: string, position: number, total: number): string {
   return `«${name}» pasa a la posición ${position} de ${total}.`;
 }
-
-export const GENERIC_ERROR = 'Algo ha fallado. Vuelve a intentarlo en un momento.';

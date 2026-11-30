@@ -1,5 +1,5 @@
 import type { CustomerLookup } from '@/lib/actions/reservations';
-import { GENERIC_ERROR } from '@/lib/menu/sortable';
+import { GENERIC_ERROR } from '@/lib/forms';
 import type { CustomerWarning } from './customers';
 import type { TableMode } from './validation';
 
