@@ -1,12 +1,12 @@
 import 'server-only';
 import { render } from '@react-email/components';
 import { Resend } from 'resend';
-import { isProductionDeploy, serverEnv } from '@/lib/env';
+import { isRealDeploy, serverEnv } from '@/lib/env';
 
 /**
  * error: un código corto, nunca datos personales: el `name` de Resend, RATE_LIMIT, CONCURRENT, RENDER, NETWORK o
- * EMAIL_NOT_CONFIGURED. `duplicate`: Resend ya tenía esa clave de idempotencia (invalid_idempotent_request), es decir,
- * el email ya se envió: no es un fallo.
+ * EMAIL_NOT_CONFIGURED. `duplicate`: Resend rechazó la clave de idempotencia por traer otro contenido
+ * (invalid_idempotent_request); se trata como «ya enviado» (ver abajo) y la cola lo anota con DUPLICATE.
  */
 export type SendResult = { ok: true; id?: string; duplicate?: true } | { ok: false; error: string };
 
@@ -34,9 +34,9 @@ export async function sendEmail(input: {
   const ref = input.idempotencyKey;
   const env = serverEnv();
   if (!env.RESEND_API_KEY) {
-    if (isProductionDeploy()) {
-      // En producción nunca fingimos que se ha enviado.
-      console.error('[email] falta RESEND_API_KEY en producción: no se envía nada', { ref });
+    if (isRealDeploy()) {
+      // En Vercel (production o preview) nunca fingimos que se ha enviado.
+      console.error('[email] falta RESEND_API_KEY en el despliegue: no se envía nada', { ref });
       return { ok: false, error: 'EMAIL_NOT_CONFIGURED' };
     }
     // Modo desarrollo: sin clave no se envía nada (y no registramos ni destinatario ni asunto).
@@ -64,6 +64,10 @@ export async function sendEmail(input: {
     const { data, error } = input.idempotencyKey
       ? await resend.emails.send(payload, { idempotencyKey: input.idempotencyKey })
       : await resend.emails.send(payload);
+    // invalid_idempotent_request: esta clave ya se usó con otro contenido. Nuestras claves son una por fila de la cola
+    // y el contenido de una fila es determinista (el DTSTAMP del .ics sale de su created_at), así que solo pasa si un
+    // envío anterior con esta clave ya salió (y algo de la reserva cambió después): cuenta como enviado, no como fallo;
+    // la cola lo registra con DUPLICATE.
     if (error?.name === 'invalid_idempotent_request') return { ok: true, duplicate: true };
     if (error) {
       const code = OWN_CODES[error.name] ?? (error.name || 'SEND_FAILED');

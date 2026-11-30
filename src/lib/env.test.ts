@@ -26,6 +26,19 @@ it('falla con un mensaje claro si falta algo', async () => {
   expect(() => serverEnv()).toThrow(/NEXT_PUBLIC_SUPABASE_URL/);
 });
 
+it('isRealDeploy: cualquier VERCEL_ENV (también las previews) o, sin él, NODE_ENV=production', async () => {
+  const { isRealDeploy } = await import('./env');
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  expect(isRealDeploy()).toBe(true);
+  vi.stubEnv('VERCEL_ENV', 'production');
+  expect(isRealDeploy()).toBe(true);
+  vi.stubEnv('VERCEL_ENV', undefined);
+  expect(isRealDeploy()).toBe(false);
+  vi.stubEnv('NODE_ENV', 'production');
+  expect(isRealDeploy()).toBe(true);
+});
+
 describe('isProductionDeploy', () => {
   it('manda VERCEL_ENV si existe', async () => {
     const { isProductionDeploy } = await import('./env');

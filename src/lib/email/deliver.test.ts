@@ -212,6 +212,16 @@ describe('deliverOutbox', () => {
     expect((await deliverOutbox({ admin, send })).sent).toBe(1);
   });
 
+  it('en una preview de Vercel sin RESEND_API_KEY tampoco se reclama nada (CONFIG): no se finge el envío', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('RESEND_API_KEY', '');
+    const { admin, calls } = fakeAdmin([row('o1')], { o1: withHash(null) });
+    expect(await deliverOutbox({ admin })).toEqual({ claimed: 0, sent: 0, failed: 0, skipped: 0 });
+    expect(calls).toEqual([]);
+    expect(JSON.stringify(error.mock.calls)).toContain('CONFIG');
+  });
+
   it('un aviso al restaurante: sin .ics, con el contacto de la reserva de reply-to y sin enlace del comensal', async () => {
     const data = {
       ...SAMPLE_OUTBOX_DATA,

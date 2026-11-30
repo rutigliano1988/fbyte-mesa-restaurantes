@@ -53,6 +53,16 @@ it('en producción sin clave falla con EMAIL_NOT_CONFIGURED y registra un error 
   expect(JSON.stringify(error.mock.calls)).not.toContain('Hola');
 });
 
+it('en una preview de Vercel sin clave también falla con EMAIL_NOT_CONFIGURED (no finge el envío)', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { sendEmail } = await import('./send');
+  expect(await sendEmail(input)).toEqual({ ok: false, error: 'EMAIL_NOT_CONFIGURED' });
+  expect(sendMock).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalled();
+});
+
 it('con clave envía con Resend', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('RESEND_API_KEY', 're_123');

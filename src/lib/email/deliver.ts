@@ -2,7 +2,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { manageToken, manageUrl, tokenHash } from '@/lib/booking/token';
-import { emailConfigured, isProductionDeploy, manageTokenSecret, reservationsFromAddress, siteUrl } from '@/lib/env';
+import { emailConfigured, isRealDeploy, manageTokenSecret, reservationsFromAddress, siteUrl } from '@/lib/env';
 import { mediaUrl } from '@/lib/public/data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { outboxEmailDataSchema } from './outbox-data';
@@ -50,7 +50,7 @@ async function close(admin: SupabaseClient, fn: 'skip_outbox' | 'finish_outbox',
  * Determinista por fila: el DTSTAMP del .ics es el `created_at` de la fila, así que un reintento con la misma clave
  * lleva el mismo contenido. Un «ya enviado» de Resend (`duplicate`) cierra la fila como enviada, sin id de proveedor.
  * Sin configuración (remitente, URL del sitio, MANAGE_TOKEN_SECRET o, con el envío por defecto, RESEND_API_KEY en
- * producción) no se reclama nada (CONFIG): toda fila reclamada acaba en finish_outbox o skip_outbox.
+ * Vercel, production o preview) no se reclama nada (CONFIG): toda fila reclamada acaba en finish_outbox o skip_outbox.
  *
  * Nunca lanza: un fallo de una fila se anota en esa fila. Logs sin datos personales (solo ids de la cola, tipo y códigos).
  */
@@ -69,8 +69,8 @@ export async function deliverOutbox(opts: { limit?: number } & Deps = {}): Promi
     from = reservationsFromAddress();
     site = siteUrl();
     manageTokenSecret();
-    // Con el envío por defecto, sin clave de Resend en producción no se enviaría nada: no se reclama.
-    if (!opts.send && !emailConfigured() && isProductionDeploy()) throw new Error('EMAIL_NOT_CONFIGURED');
+    // Con el envío por defecto, sin clave de Resend en un despliegue (también las previews) no se enviaría nada: no se reclama.
+    if (!opts.send && !emailConfigured() && isRealDeploy()) throw new Error('EMAIL_NOT_CONFIGURED');
   } catch {
     console.error('[email] falta configuración para enviar', { error: 'CONFIG' });
     return stats;

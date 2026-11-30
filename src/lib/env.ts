@@ -53,6 +53,11 @@ function isVercelDeploy(): boolean {
   return Boolean(process.env.VERCEL_ENV);
 }
 
+/** Despliegue de verdad (Vercel, production o preview, o NODE_ENV=production): sin valores de desarrollo ni envíos fingidos. */
+export function isRealDeploy(): boolean {
+  return isVercelDeploy() || isProductionDeploy();
+}
+
 /** Solo para desarrollo y pruebas (sin VERCEL_ENV): en Vercel falta la variable y se avisa. */
 const DEV_MANAGE_TOKEN_SECRET = 'solo-desarrollo-no-usar-en-produccion-0123456789';
 
@@ -67,7 +72,7 @@ export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
 export function manageTokenSecret(): string {
   const value = process.env.MANAGE_TOKEN_SECRET ?? '';
   if (value.length >= 32) return value;
-  if (isVercelDeploy() || isProductionDeploy() || value !== '') {
+  if (isRealDeploy() || value !== '') {
     throw new Error('Falta MANAGE_TOKEN_SECRET (o tiene menos de 32 caracteres). Revisa .env.example.');
   }
   return DEV_MANAGE_TOKEN_SECRET;
@@ -87,7 +92,7 @@ export function turnstileKeys(): { siteKey: string; secretKey: string } | null {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
   const secretKey = process.env.TURNSTILE_SECRET_KEY ?? '';
   if (siteKey && secretKey) return { siteKey, secretKey };
-  if (isVercelDeploy() || isProductionDeploy()) return null;
+  if (isRealDeploy()) return null;
   return { siteKey: TURNSTILE_TEST_SITE_KEY, secretKey: TURNSTILE_TEST_SECRET_KEY };
 }
 
