@@ -26,7 +26,7 @@ export const ca: BookingMessages = {
   phone: 'Telèfon',
   phoneHint: 'Si no és d’Espanya, comença per + i el prefix.',
   notes: 'Notes (opcional)',
-  notesHint: 'Al·lèrgies, una trona, una celebració…',
+  notesHint: 'Una trona, una celebració…',
   privacyInfo: (holder) =>
     `Responsable: ${holder}. Finalitat: gestionar la teva reserva. Pots accedir a les teves dades, corregir-les o demanar que les esborrem, entre altres drets.`,
   privacyAccept: 'He llegit la informació de privadesa i l’accepto.',

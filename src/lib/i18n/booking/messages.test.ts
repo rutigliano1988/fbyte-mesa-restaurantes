@@ -65,6 +65,15 @@ describe('textos de la reserva online', () => {
     expect(es.newTab).toBe('(se abre en una pestaña nueva)');
   });
 
+  it('ningún texto de la reserva ni de sus emails pide alergias (datos de salud: se tratan en persona)', () => {
+    for (const locale of LOCALES) {
+      for (const [key, text] of texts(getBookingMessages(locale), BOOKING_MESSAGES.es)) {
+        expect(text, `${locale}.${key}`).not.toMatch(/alerg|allerg|al·lèrg/i);
+      }
+    }
+    expect(getBookingMessages('es').notesHint).toBe('Una trona, una celebración…');
+  });
+
   it('la hora «01:» lleva el artículo en singular (es, ca, it) y en alemán lleva «Uhr»', () => {
     expect(getBookingMessages('es').changeUntil('el lunes', '01:00')).toContain('a la 01:00');
     expect(getBookingMessages('es').changeUntil('el lunes', '13:00')).toContain('a las 13:00');

@@ -26,7 +26,7 @@ export const es: BookingMessages = {
   phone: 'Teléfono',
   phoneHint: 'Si no es de España, empieza por + y el prefijo.',
   notes: 'Notas (opcional)',
-  notesHint: 'Alergias, una trona, una celebración…',
+  notesHint: 'Una trona, una celebración…',
   privacyInfo: (holder) =>
     `Responsable: ${holder}. Finalidad: gestionar tu reserva. Puedes acceder a tus datos, corregirlos o pedir que los borremos, entre otros derechos.`,
   privacyAccept: 'He leído la información de privacidad y la acepto.',

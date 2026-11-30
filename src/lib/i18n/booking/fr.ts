@@ -25,7 +25,7 @@ export const fr: BookingMessages = {
   phone: 'Téléphone',
   phoneHint: 'Si ce n’est pas un numéro espagnol, commencez par + et l’indicatif.',
   notes: 'Remarques (facultatif)',
-  notesHint: 'Allergies, une chaise haute, une célébration…',
+  notesHint: 'Une chaise haute, une célébration…',
   privacyInfo: (holder) =>
     `Responsable : ${holder}. Finalité : gérer votre réservation. Vous pouvez accéder à vos données, les rectifier ou demander leur effacement, entre autres droits.`,
   privacyAccept: 'J’ai lu les informations sur la confidentialité et je les accepte.',

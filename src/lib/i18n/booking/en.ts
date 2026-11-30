@@ -25,7 +25,7 @@ export const en: BookingMessages = {
   phone: 'Phone',
   phoneHint: 'If it isn’t a Spanish number, start with + and the country code.',
   notes: 'Notes (optional)',
-  notesHint: 'Allergies, a high chair, a celebration…',
+  notesHint: 'A high chair, a celebration…',
   privacyInfo: (holder) =>
     `Controller: ${holder}. Purpose: managing your booking. You can access, correct or ask us to delete your data, among other rights.`,
   privacyAccept: 'I have read and accept the privacy information.',
