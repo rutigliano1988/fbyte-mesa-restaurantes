@@ -37,6 +37,11 @@ export function menuPath(slug: string): string {
   return `/${slug}/menu`;
 }
 
+/** Página de reservar (Hito 4B). */
+export function bookingPath(slug: string): string {
+  return `/${slug}/reservar`;
+}
+
 /** Pestaña de una carta, conservando el idioma: /la-taberna/menu?lang=en&carta=<id>. */
 export function menuTabHref(slug: string, locale: Locale, menuId: string): string {
   return `${localeHref(menuPath(slug), locale)}&carta=${encodeURIComponent(menuId)}`;

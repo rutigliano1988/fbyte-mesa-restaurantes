@@ -13,13 +13,17 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('sitemap', () => {
   it('lleva las mini-webs y sus cartas', async () => {
-    expect((await sitemap()).map((e) => e.url)).toEqual(['https://mesa.test/la-taberna', 'https://mesa.test/la-taberna/menu']);
+    expect((await sitemap()).map((e) => e.url)).toEqual([
+      'https://mesa.test/la-taberna',
+      'https://mesa.test/la-taberna/reservar',
+      'https://mesa.test/la-taberna/menu',
+    ]);
   });
 
   it('si fallan las cartas, registra el error y sigue con las mini-webs', async () => {
     vi.mocked(getPublicMenuSlugs).mockRejectedValueOnce(new Error('list_public_menus: caído'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await sitemap()).map((e) => e.url)).toEqual(['https://mesa.test/la-taberna']);
+    expect((await sitemap()).map((e) => e.url)).toEqual(['https://mesa.test/la-taberna', 'https://mesa.test/la-taberna/reservar']);
     expect(log).toHaveBeenCalledOnce();
   });
 });

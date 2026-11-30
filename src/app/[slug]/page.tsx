@@ -6,11 +6,13 @@ import { DailyMenuCard } from '@/components/public/DailyMenuCard';
 import { MapEmbed } from '@/components/public/MapEmbed';
 import { OpeningHours } from '@/components/public/OpeningHours';
 import { PublicShell } from '@/components/public/PublicShell';
+import { isBookingEnabled } from '@/lib/booking/data';
 import { siteUrl } from '@/lib/env';
+import { getBookingMessages } from '@/lib/i18n/booking';
 import { isLocale, langParam } from '@/lib/i18n/locales';
 import { getMessages } from '@/lib/i18n/messages';
 import { getPublicMenu, getPublicRestaurant, mediaUrl } from '@/lib/public/data';
-import { directionsUrl, fullAddress, mapEmbedUrl, localeHref, menuPath, menuTabHref, priceLabel } from '@/lib/public/format';
+import { bookingPath, directionsUrl, fullAddress, mapEmbedUrl, localeHref, menuPath, menuTabHref, priceLabel } from '@/lib/public/format';
 import { jsonLdScript, restaurantJsonLd } from '@/lib/public/jsonld';
 import type { PublicMenuData } from '@/lib/public/menu-schema';
 import { menusToShow } from '@/lib/public/menu-view';
@@ -87,7 +89,15 @@ export default async function RestaurantPage(props: Props) {
   const menus = menusToShow(menuData, new Date(), r.timezone);
   const featuredMenu = menus.find((x) => x.kind !== 'carta') ?? null;
   const menuUrl = menus.length > 0 ? publicUrl(siteUrl(), menuPath(r.slug), locale) : undefined;
-  const jsonLd = restaurantJsonLd(r, { url: publicUrl(siteUrl(), path, locale), mediaUrl, menuUrl });
+  // Un fallo al mirar la reserva online no tumba la mini-web: sale sin el botón «Reservar».
+  let bookable = false;
+  try {
+    bookable = await isBookingEnabled(r.slug);
+  } catch (e) {
+    console.error('[mini-web] no se pudo saber si hay reserva online', e instanceof Error ? e.message : e);
+  }
+  const reservationUrl = bookable ? publicUrl(siteUrl(), bookingPath(r.slug), locale) : undefined;
+  const jsonLd = restaurantJsonLd(r, { url: publicUrl(siteUrl(), path, locale), mediaUrl, menuUrl, reservationUrl });
   const accentButton = 'inline-flex items-center rounded-lg bg-[var(--accent)] px-5 py-3 font-bold text-[var(--on-accent)] hover:opacity-90';
 
   return (
@@ -125,6 +135,11 @@ export default async function RestaurantPage(props: Props) {
 
       <main className="mx-auto flex max-w-3xl flex-col gap-10 px-4 pt-6">
         <div className="flex flex-wrap gap-3">
+          {bookable && (
+            <Link href={localeHref(bookingPath(r.slug), locale)} className={`${accentButton} text-lg`}>
+              {getBookingMessages(locale).book}
+            </Link>
+          )}
           {menus.length > 0 && (
             <Link href={localeHref(menuPath(r.slug), locale)} className={accentButton}>
               {m.viewMenu}

@@ -97,4 +97,14 @@ describe('JSON-LD', () => {
     });
     expect(withMenu.hasMenu).toBe(`${site}/la-taberna/menu`);
   });
+
+  it('con la reserva online, acceptsReservations lleva la página de reservar', () => {
+    expect(ld.acceptsReservations).toBeUndefined();
+    const bookable = restaurantJsonLd(SAMPLE_RESTAURANT, {
+      url: `${site}/la-taberna`,
+      mediaUrl: (p) => `https://cdn.test/${p}`,
+      reservationUrl: `${site}/la-taberna/reservar`,
+    });
+    expect(bookable.acceptsReservations).toBe(`${site}/la-taberna/reservar`);
+  });
 });

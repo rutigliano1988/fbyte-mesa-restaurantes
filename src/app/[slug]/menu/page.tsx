@@ -5,12 +5,14 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { LanguageSwitcher } from '@/components/public/LanguageSwitcher';
 import { PublicMenu, type PublicMenuLabels } from '@/components/public/PublicMenu';
 import { PublicShell } from '@/components/public/PublicShell';
+import { isBookingEnabled } from '@/lib/booking/data';
 import { siteUrl } from '@/lib/env';
+import { getBookingMessages } from '@/lib/i18n/booking';
 import { isLocale, langParam } from '@/lib/i18n/locales';
 import { getMessages, type PublicMessages } from '@/lib/i18n/messages';
 import { textFor } from '@/lib/menu/i18n-text';
 import { getPublicMenu, getPublicRestaurant, mediaUrl } from '@/lib/public/data';
-import { localeHref, menuPath, menuTabHref } from '@/lib/public/format';
+import { bookingPath, localeHref, menuPath, menuTabHref } from '@/lib/public/format';
 import { requestLocale } from '@/lib/public/locale';
 import { buildMenuView, menusToShow } from '@/lib/public/menu-view';
 import { languageAlternates, metaDescription, OG_LOCALE, publicUrl } from '@/lib/public/seo';
@@ -86,6 +88,10 @@ export default async function PublicMenuPage(props: Props) {
   const view = selected && data ? buildMenuView(selected, { locale, unavailableMode: data.unavailableMode, messages: m, mediaUrl }) : null;
   const itemCount = view ? view.sections.reduce((n, s) => n + s.items.length, 0) : 0;
   const path = menuPath(r.slug);
+  const bookable = await isBookingEnabled(r.slug).catch((e: unknown) => {
+    console.error('[carta] no se pudo saber si hay reserva online', e instanceof Error ? e.message : e);
+    return false;
+  });
 
   return (
     <PublicShell restaurant={r} locale={locale} path={path} languagesInFooter={false}>
@@ -99,14 +105,24 @@ export default async function PublicMenuPage(props: Props) {
             )}
             <span className="text-lg font-extrabold">{r.name}</span>
           </Link>
-          <LanguageSwitcher
-            enabled={r.enabledLocales}
-            locale={locale}
-            path={path}
-            label={m.language}
-            query={selected && selected.id === carta ? { carta: selected.id } : undefined}
-            className="text-sm"
-          />
+          <div className="flex flex-wrap items-center gap-4">
+            <LanguageSwitcher
+              enabled={r.enabledLocales}
+              locale={locale}
+              path={path}
+              label={m.language}
+              query={selected && selected.id === carta ? { carta: selected.id } : undefined}
+              className="text-sm"
+            />
+            {bookable && (
+              <Link
+                href={localeHref(bookingPath(r.slug), locale)}
+                className="inline-flex items-center rounded-lg bg-[var(--accent)] px-4 py-2 font-bold text-[var(--on-accent)] hover:opacity-90 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-neutral-900"
+              >
+                {getBookingMessages(locale).book}
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 
