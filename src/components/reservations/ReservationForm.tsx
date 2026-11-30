@@ -43,6 +43,12 @@ type Props = {
   blocks: BlockSpan[];
   settings: Pick<BookingSettings, 'defaultDurationMin' | 'durationRules'>;
   initial: ReservationFormInitial;
+  /**
+   * Hito 4B. Al crear: si se puede ofrecer «Enviar confirmación por email» (restaurante publicado). Al cambiar: el
+   * email del cliente y si ya recibe avisos (null = sin casilla: walk-in, sin email o restaurante sin publicar).
+   */
+  canNotify?: boolean;
+  notify?: { email: string; checked: boolean } | null;
 };
 
 const smallChip =
@@ -68,6 +74,8 @@ export function ReservationForm(props: Props) {
   const [tableMode, setTableMode] = useState<TableMode>(initial.tableMode);
   const [tableIds, setTableIds] = useState<string[]>(initial.tableIds);
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [lookup, setLookup] = useState<{ text: string; warnings: CustomerWarning[] }>({ text: '', warnings: [] });
   const [looking, startLookup] = useTransition();
   // Búsqueda del cliente: una por teléfono (no se repite al salir otra vez del campo) y solo vale la última.
@@ -242,8 +250,33 @@ export function ReservationForm(props: Props) {
             required
           />
           <FormField label="Nombre" name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" required />
-          <FormField label="Email (opcional)" name="email" type="email" autoComplete="off" />
+          <FormField label="Email (opcional)" name="email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
+      )}
+      {mode === 'create' && props.canNotify && email.trim() !== '' && (
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            name="notifyCustomer"
+            checked={notifyCustomer}
+            onChange={(e) => setNotifyCustomer(e.target.checked)}
+            className="mt-1 size-4 accent-navy"
+          />
+          <span>
+            Enviar confirmación por email
+            <span className="block text-sm text-muted">Recibirá el enlace para cambiarla o cancelarla, el recordatorio y los avisos de cambios.</span>
+          </span>
+        </label>
+      )}
+      {mode === 'edit' && props.notify && (
+        <label className="flex items-start gap-2">
+          <input type="hidden" name="notifyShown" value="1" />
+          <input type="checkbox" name="notifyCustomer" defaultChecked={props.notify.checked} className="mt-1 size-4 accent-navy" />
+          <span>
+            Enviar avisos por email a {props.notify.email}
+            <span className="block text-sm text-muted">Si la activas ahora, le enviamos la confirmación con el enlace para gestionarla.</span>
+          </span>
+        </label>
       )}
       {mode === 'create' && (
         <div aria-live="polite" aria-busy={looking} className="flex flex-col gap-1 text-sm">

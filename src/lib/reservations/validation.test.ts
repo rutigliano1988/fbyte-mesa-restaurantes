@@ -158,7 +158,13 @@ describe('reservas', () => {
       email: 'ana@example.com',
       notes: null,
       internalNotes: 'Cliente de la casa',
+      notifyCustomer: false,
     });
+  });
+
+  it('por teléfono: «Enviar confirmación por email» solo vale si hay email', () => {
+    expect(phoneReservationSchema.parse({ ...phone, notifyCustomer: 'on' }).notifyCustomer).toBe(true);
+    expect(phoneReservationSchema.parse({ ...phone, email: '', notifyCustomer: 'on' }).notifyCustomer).toBe(false);
   });
 
   it('por teléfono: errores en castellano', () => {

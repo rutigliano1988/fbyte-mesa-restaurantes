@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+const after = vi.fn();
+vi.mock('next/server', () => ({ after: (fn: () => unknown) => after(fn) }));
+vi.mock('@/lib/email/deliver', () => ({ deliverOutbox: vi.fn() }));
 import { mapDbError } from '@/lib/db-errors';
 import type { BookingConfig } from '@/lib/reservations/data';
 import { DEFAULT_BOOKING_SETTINGS } from '@/lib/reservations/settings';
@@ -60,6 +65,7 @@ const phoneForm = {
 };
 
 beforeEach(() => {
+  after.mockClear();
   rpc.mockClear();
   current.mockClear();
   fromDb.mockClear();
@@ -98,8 +104,25 @@ describe('createPhoneReservation', () => {
       p_customer_email: null,
       p_notes: null,
       p_internal_notes: null,
+      p_id: null,
+      p_notify_customer: false,
+      p_token_hash: null,
     });
     expect(redirect).toHaveBeenCalledWith(`/panel/${R}/reservas?fecha=2030-06-14&aviso=creada`);
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it('«Enviar confirmación por email»: la app pone el id y la huella de su enlace, y envía después', async () => {
+    const { manageToken, tokenHash } = await import('@/lib/booking/token');
+    await createPhoneReservation({}, form({ ...phoneForm, email: 'ana@example.com', notifyCustomer: 'on' }));
+    const args = rpc.mock.calls[0][1];
+    expect(args).toMatchObject({ p_customer_email: 'ana@example.com', p_notify_customer: true });
+    expect(args.p_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(args.p_token_hash).toBe(tokenHash(manageToken(args.p_id as string)));
+    expect(after).toHaveBeenCalledOnce();
+    // Marcada pero sin email: no se avisa.
+    await createPhoneReservation({}, form({ ...phoneForm, notifyCustomer: 'on' }));
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_id: null, p_notify_customer: false, p_token_hash: null });
   });
 
   it('mesas elegidas, forzar sin mesa y la madrugada de la cena', async () => {
@@ -124,8 +147,19 @@ describe('createPhoneReservation', () => {
 
 it('updateReservation: duración vacía = la del tramo; «dejar las mesas» manda las actuales', async () => {
   await updateReservation({}, form({ ...phoneForm, reservationId: ID, tableMode: 'keep', tableIds: [T1] }));
-  expect(rpc).toHaveBeenCalledWith('update_panel_reservation', expect.objectContaining({ p_reservation_id: ID, p_duration_min: 60, p_table_ids: [T1], p_force: false }));
+  expect(rpc).toHaveBeenCalledWith(
+    'update_panel_reservation',
+    expect.objectContaining({ p_reservation_id: ID, p_duration_min: 60, p_table_ids: [T1], p_force: false, p_notify_customer: null, p_token_hash: null }),
+  );
   expect(redirect).toHaveBeenCalledWith(`/panel/${R}/reservas/${ID}?aviso=guardada`);
+});
+
+it('updateReservation: con la casilla de avisos en el formulario, la manda (y la huella del enlace de esa reserva)', async () => {
+  const { manageToken, tokenHash } = await import('@/lib/booking/token');
+  await updateReservation({}, form({ ...phoneForm, reservationId: ID, tableMode: 'keep', tableIds: [T1], notifyShown: '1', notifyCustomer: 'on' }));
+  expect(rpc.mock.calls[0][1]).toMatchObject({ p_notify_customer: true, p_token_hash: tokenHash(manageToken(ID)) });
+  await updateReservation({}, form({ ...phoneForm, reservationId: ID, tableMode: 'keep', tableIds: [T1], notifyShown: '1' }));
+  expect(rpc.mock.calls[1][1]).toMatchObject({ p_notify_customer: false, p_token_hash: null });
 });
 
 describe('updateReservation: el inicio', () => {
@@ -180,6 +214,16 @@ describe('estados', () => {
     expect(rpc).toHaveBeenCalledWith('set_reservation_status', { p_restaurant_id: R, p_reservation_id: ID, p_status: 'seated' });
     rpc.mockResolvedValueOnce({ data: 'confirmed', error: null });
     expect(await undoReservationStatus(R, ID)).toEqual({ success: 'Deshecho: vuelve a «Confirmada».' });
+    // Los emails que anote la BD (confirmar, rechazar, cancelar…) salen justo después.
+    expect(after).toHaveBeenCalledTimes(2);
+  });
+
+  it('reintentar un email fallido: retry_outbox con el restaurante y envío después', async () => {
+    const { retryEmail } = await import('./reservations');
+    expect(await retryEmail(R, 'no-es-uuid')).toEqual({ error: mapDbError('INVALID_INPUT') });
+    expect(await retryEmail(R, ID)).toEqual({ success: 'Lo intentamos de nuevo. Recarga en un momento para ver si ha salido.' });
+    expect(rpc).toHaveBeenCalledWith('retry_outbox', { p_restaurant_id: R, p_id: ID });
+    expect(after).toHaveBeenCalledOnce();
   });
 
   it('deshacer con la mesa ya ocupada o bloqueada explica que hay que crear una reserva nueva', async () => {

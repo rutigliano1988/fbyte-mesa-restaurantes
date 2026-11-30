@@ -191,7 +191,7 @@ export type TableMode = (typeof TABLE_MODES)[number];
 /** Lo que llega de los formularios de reserva (los campos que falten llegan como ''). */
 export function readReservationForm(fd: FormData) {
   return {
-    ...formStrings(fd, ['date', 'time', 'partySize', 'duration', 'tableMode', 'name', 'phone', 'email', 'notes', 'internalNotes']),
+    ...formStrings(fd, ['date', 'time', 'partySize', 'duration', 'tableMode', 'name', 'phone', 'email', 'notes', 'internalNotes', 'notifyCustomer']),
     tableIds: fd.getAll('tableIds').filter((v): v is string => typeof v === 'string'),
   };
 }
@@ -251,9 +251,15 @@ export const phoneReservationSchema = z
         }
         return v;
       }),
+    /** Hito 4B: «Enviar confirmación por email» (sin email no se envía nada aunque llegue marcada). */
+    notifyCustomer: z
+      .string()
+      .optional()
+      .transform((v) => v === 'on'),
   })
   .superRefine(checkTables)
-  .refine((v) => v.tableMode !== 'keep', { path: ['tableMode'], message: 'Elige una mesa o guárdala sin mesa.' });
+  .refine((v) => v.tableMode !== 'keep', { path: ['tableMode'], message: 'Elige una mesa o guárdala sin mesa.' })
+  .transform((v) => ({ ...v, notifyCustomer: v.notifyCustomer && v.email !== null }));
 
 /** Cambiar una reserva: hora, personas, duración, mesas y notas (el cliente no cambia aquí). */
 export const reservationEditSchema = z.object(reservationBase).superRefine(checkTables);

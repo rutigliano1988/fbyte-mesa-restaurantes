@@ -67,6 +67,7 @@ export default async function NewReservationPage({
             occupancy={day.occupancy}
             blocks={day.blocks}
             settings={config.settings}
+            canNotify={ctx.restaurant.status === 'active'}
             initial={{
               time,
               partySize,

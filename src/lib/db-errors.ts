@@ -66,6 +66,10 @@ const RULES: [RegExp, string][] = [
   [/booking_settings_duration_rules_check/, 'Revisa los tramos de duración: no pueden solaparse.'],
   [/customers_phone_check/, 'Ese teléfono no parece correcto.'],
   [/customers_email_check/, 'Ese email no parece correcto.'],
+  // Hito 4B: reserva online y emails
+  [/NO_CUSTOMER_EMAIL/, 'Ni la reserva ni la ficha del cliente tienen email: no podemos enviar avisos.'],
+  [/NOT_RETRYABLE/, 'Ese email ya no se puede reintentar. Recarga la página.'],
+  [/booking_settings_notification_email_check/, 'Ese email no parece correcto.'],
 ];
 
 export function mapDbError(message: string | null | undefined): string {

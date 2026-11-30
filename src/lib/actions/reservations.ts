@@ -1,7 +1,10 @@
 'use server';
 
 import { redirect, unstable_rethrow } from 'next/navigation';
+import { after } from 'next/server';
 import { requirePermission } from '@/lib/auth/guards';
+import { manageToken, newBookingIdentity, tokenHash } from '@/lib/booking/token';
+import { deliverOutbox } from '@/lib/email/deliver';
 import { dbError, mapDbError } from '@/lib/db-errors';
 import { fieldErrorsFrom, type FormState } from '@/lib/forms';
 import { STATUS_LABELS_ES } from '@/lib/reservations/codes';
@@ -32,6 +35,13 @@ function tableArgs(mode: TableMode, tableIds: string[]): { p_table_ids: string[]
   return { p_table_ids: [...new Set(tableIds)], p_force: false };
 }
 
+/** Envía los emails que la BD haya anotado, justo después de responder. */
+function sendQueuedEmails(): void {
+  after(async () => {
+    await deliverOutbox();
+  });
+}
+
 function createdId(data: unknown): string {
   const id = (data as { id?: unknown } | null)?.id;
   return isUuid(id) ? id : '';
@@ -44,6 +54,8 @@ export async function createPhoneReservation(_prev: FormState, fd: FormData): Pr
   const d = parsed.data;
   const restaurantId = field(fd, 'restaurantId');
   const created = { id: '' };
+  // Con «Enviar confirmación por email», la app pone el id para poder calcular el enlace del cliente.
+  const identity = d.notifyCustomer ? newBookingIdentity() : null;
   const result = await runPanelAction(
     restaurantId,
     'reservations.manage',
@@ -60,10 +72,14 @@ export async function createPhoneReservation(_prev: FormState, fd: FormData): Pr
         p_customer_email: d.email,
         p_notes: d.notes,
         p_internal_notes: d.internalNotes,
+        p_id: identity?.id ?? null,
+        p_notify_customer: identity !== null,
+        p_token_hash: identity?.tokenHash ?? null,
       });
       if (error) return { error: dbError('reservas.createPhoneReservation', error) };
       created.id = createdId(data);
       if (!created.id) console.error('[reservas.createPhoneReservation] la BD no ha devuelto un id válido');
+      if (created.id && identity) sendQueuedEmails();
       return created.id ? { success: 'Reserva guardada.' } : { error: mapDbError(undefined) };
     },
     PANEL_ONLY,
@@ -91,6 +107,8 @@ export async function updateReservation(_prev: FormState, fd: FormData): Promise
       if (current.error) return { error: dbError('reservas.updateReservation', current.error) };
       const currentMs = current.data ? Date.parse((current.data as { starts_at: string }).starts_at) : NaN;
       const startsAt = startForEdit(config, Number.isFinite(currentMs) ? currentMs : null, d.date, d.time);
+      // La casilla de avisos solo viaja si el formulario la enseña (reserva con email de contacto): si no, no se tocan.
+      const notify = fd.has('notifyShown') ? field(fd, 'notifyCustomer') === 'on' : null;
       const { error } = await supabase.rpc('update_panel_reservation', {
         p_restaurant_id: restaurantId,
         p_reservation_id: reservationId,
@@ -100,9 +118,12 @@ export async function updateReservation(_prev: FormState, fd: FormData): Promise
         ...tableArgs(d.tableMode, d.tableIds),
         p_notes: d.notes,
         p_internal_notes: d.internalNotes,
+        p_notify_customer: notify,
+        p_token_hash: notify ? tokenHash(manageToken(reservationId)) : null,
       });
       if (error) return { error: dbError('reservas.updateReservation', error) };
       saved.ok = true;
+      sendQueuedEmails();
       return { success: 'Cambios guardados.' };
     },
     PANEL_ONLY,
@@ -164,7 +185,9 @@ export async function changeReservationStatus(restaurantId: string, reservationI
         p_reservation_id: reservationId,
         p_status: parsed.data,
       });
-      return error ? { error: dbError('reservas.changeReservationStatus', error) } : { success: `Hecho: ${STATUS_LABELS_ES[parsed.data]}.` };
+      if (error) return { error: dbError('reservas.changeReservationStatus', error) };
+      sendQueuedEmails();
+      return { success: `Hecho: ${STATUS_LABELS_ES[parsed.data]}.` };
     },
     PANEL_ONLY,
   );
@@ -183,8 +206,25 @@ export async function undoReservationStatus(restaurantId: string, reservationId:
       if (error) {
         return { error: /SLOT_TAKEN|TABLE_BLOCKED/.test(error.message) ? UNDO_TABLE_TAKEN : dbError('reservas.undoReservationStatus', error) };
       }
+      sendQueuedEmails();
       const back = statusSchema.safeParse(data);
       return { success: back.success ? `Deshecho: vuelve a «${STATUS_LABELS_ES[back.data]}».` : 'Deshecho.' };
+    },
+    PANEL_ONLY,
+  );
+}
+
+/** «Reintentar» un email que no se pudo enviar (vuelve a la cola con sus 3 intentos y se envía al momento). */
+export async function retryEmail(restaurantId: string, outboxId: string): Promise<FormState> {
+  if (!isUuid(outboxId)) return { error: mapDbError('INVALID_INPUT') };
+  return runPanelAction(
+    restaurantId,
+    'reservations.manage',
+    async (supabase) => {
+      const { error } = await supabase.rpc('retry_outbox', { p_restaurant_id: restaurantId, p_id: outboxId });
+      if (error) return { error: dbError('reservas.retryEmail', error) };
+      sendQueuedEmails();
+      return { success: 'Lo intentamos de nuevo. Recarga en un momento para ver si ha salido.' };
     },
     PANEL_ONLY,
   );
