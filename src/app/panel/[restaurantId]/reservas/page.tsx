@@ -10,10 +10,10 @@ import { SectionCard } from '@/components/ui/SectionCard';
 import { requirePanelAccess } from '@/lib/auth/guards';
 import { can } from '@/lib/permissions';
 import { getBookingConfig, getBookingDay, getUpcomingPendingStarts } from '@/lib/reservations/data';
-import { currentServiceDate, groupByService, servicesForDate, summarize, unassignedByTime } from '@/lib/reservations/day';
-import { pendingDays } from '@/lib/reservations/pending';
+import { currentServiceDate, groupByService, servicesForDate, summarize } from '@/lib/reservations/day';
+import { partitionDay, pendingDays, pendingLinkLabel } from '@/lib/reservations/pending';
 import type { PanelReservation } from '@/lib/reservations/rows';
-import { addDays, dateParam, formatDayEs, formatTime, serviceDayWindow } from '@/lib/reservations/time';
+import { addDays, dateParam, formatTime, serviceDayWindow } from '@/lib/reservations/time';
 import { formatRange } from '@/lib/schedule';
 
 export const metadata: Metadata = { title: 'Reservas' };
@@ -58,9 +58,9 @@ export default async function ReservationsDayPage({
   );
   const ofTheDay = [...groups.flatMap((g) => g.items), ...outside];
   // Arriba, las pendientes de confirmar (online y solicitudes de grupo); no se repiten más abajo.
-  const pending = ofTheDay.filter((r) => r.status === 'pending').sort((a, b) => a.startMs - b.startMs);
-  const unassigned = unassignedByTime(ofTheDay).filter((r) => r.status !== 'pending');
-  const withTable = (items: PanelReservation[]) => items.filter((r) => r.status !== 'pending' && !unassigned.includes(r));
+  const { pending, unassigned, withTable: seated } = partitionDay(ofTheDay);
+  const seatedSet = new Set(seated);
+  const withTable = (items: PanelReservation[]) => items.filter((r) => seatedSet.has(r));
   const otherPending = pendingDays(pendingStarts, config, date);
   const tableNames = new Map(config.tables.map((t) => [t.id, t.name]));
   const canConfigure = can(ctx.role, 'settings.booking');
@@ -120,7 +120,7 @@ export default async function ReservationsDayPage({
             <span key={d}>
               {i > 0 && ', '}
               <Link href={`${base}?fecha=${d}`} className="font-bold text-navy underline">
-                {formatDayEs(d)} ({n})
+                {pendingLinkLabel(d, n)}
               </Link>
             </span>
           ))}
