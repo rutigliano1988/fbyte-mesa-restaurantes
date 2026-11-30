@@ -1689,7 +1689,7 @@ end $$;
 
 /**
  * Límite de intentos por ventanas fijas: suma un intento a la clave en la ventana actual y dice si sigue dentro del
- * límite. La tarea horaria borra las ventanas de más de un día.
+ * límite. La tarea horaria borra las ventanas de hace 23 h o más (ninguna huella dura más de 24 h).
  */
 create or replace function public.hit_rate_limit(p_key text, p_max_hits integer, p_window_seconds integer)
 returns boolean language plpgsql volatile security definer set search_path = '' as $$

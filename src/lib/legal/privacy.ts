@@ -42,7 +42,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestionar tu reserva: confirmarla, recordártela y avisarte de cambios. Base legal: la ejecución de un contrato o la aplicación de medidas precontractuales a petición tuya (art. 6.1.b RGPD).',
         'Llevar tu historial de reservas con el restaurante (visitas, cancelaciones y ausencias) para atenderte mejor. Base legal: el interés legítimo del restaurante (art. 6.1.f RGPD).',
-        'Proteger el formulario frente a abusos: Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP, que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) registra la IP en sus registros técnicos durante unos días. Base legal: el interés legítimo en la seguridad del servicio (art. 6.1.f RGPD).',
+        'Proteger el formulario frente a abusos: Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) guarda la IP en sus registros técnicos durante unos días. Base legal: el interés legítimo en la seguridad del servicio (art. 6.1.f RGPD).',
         'Enviarte comunicaciones comerciales del restaurante, solo si lo aceptas. Base legal: tu consentimiento (art. 6.1.a RGPD).',
         'No tomamos decisiones automatizadas sobre ti.',
       ),
@@ -62,7 +62,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Tus derechos',
       body: lines(
         `Puedes pedir acceso, rectificación, supresión, limitación del tratamiento y portabilidad escribiendo a ${f.email}.`,
-        `Puedes oponerte en cualquier momento al historial de tu ficha y a la protección del formulario escribiendo a ${f.email}.`,
+        `Puedes oponerte en cualquier momento a que tratemos tus datos para tu historial y para proteger el formulario escribiendo a ${f.email}.`,
         `Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a ${f.email}. Retirarlo no afecta a la licitud del tratamiento anterior.`,
         'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
       ),
@@ -104,7 +104,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Your rights',
       body: lines(
         `You can request access, rectification, erasure, restriction of processing and portability by writing to ${f.email}.`,
-        `You can object at any time to the history in your customer record and to the protection of the form by writing to ${f.email}.`,
+        `You can object at any time to our processing of your data for your booking history and to protect the form by writing to ${f.email}.`,
         `You can withdraw your consent to marketing at any time by writing to ${f.email}. Withdrawing it does not affect the lawfulness of processing before the withdrawal.`,
         'You can also complain to the Spanish Data Protection Agency (aepd.es).',
       ),
@@ -126,7 +126,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestionar la teva reserva: confirmar-la, recordar-te-la i avisar-te de canvis. Base legal: l’execució d’un contracte o l’aplicació de mesures precontractuals a petició teva (art. 6.1.b RGPD).',
         'Portar el teu historial de reserves amb el restaurant (visites, cancel·lacions i absències) per atendre’t millor. Base legal: l’interès legítim del restaurant (art. 6.1.f RGPD).',
-        'Protegir el formulari d’abusos: Cloudflare Turnstile comprova el teu navegador i la teva IP, i a la nostra base de dades només desem una empremta de la teva IP de la qual no es pot obtenir la IP, que s’esborra en un termini màxim de 24 hores. El nostre proveïdor d’allotjament (Vercel) registra la IP als seus registres tècnics durant uns dies. Base legal: l’interès legítim en la seguretat del servei (art. 6.1.f RGPD).',
+        'Protegir el formulari d’abusos: Cloudflare Turnstile comprova el teu navegador i la teva IP, i a la nostra base de dades només desem una empremta de la teva IP de la qual no es pot obtenir la IP i que s’esborra en un termini màxim de 24 hores. El nostre proveïdor d’allotjament (Vercel) desa la IP als seus registres tècnics durant uns dies. Base legal: l’interès legítim en la seguretat del servei (art. 6.1.f RGPD).',
         'Enviar-te comunicacions comercials del restaurant, només si ho acceptes. Base legal: el teu consentiment (art. 6.1.a RGPD).',
         'No prenem decisions automatitzades sobre tu.',
       ),
@@ -146,7 +146,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Els teus drets',
       body: lines(
         `Pots demanar accés, rectificació, supressió, limitació del tractament i portabilitat escrivint a ${f.email}.`,
-        `Pots oposar-te en qualsevol moment a l’historial de la teva fitxa i a la protecció del formulari escrivint a ${f.email}.`,
+        `Pots oposar-te en qualsevol moment al fet que tractem les teves dades per al teu historial i per protegir el formulari escrivint a ${f.email}.`,
         `Pots retirar el teu consentiment a les comunicacions comercials quan vulguis escrivint a ${f.email}. Retirar-lo no afecta la licitud del tractament anterior.`,
         'També pots reclamar davant l’Agència Espanyola de Protecció de Dades (aepd.es).',
       ),
@@ -188,7 +188,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Vos droits',
       body: lines(
         `Vous pouvez demander l’accès, la rectification, l’effacement, la limitation du traitement et la portabilité en écrivant à ${f.email}.`,
-        `Vous pouvez vous opposer à tout moment à l’historique de votre fiche client et à la protection du formulaire en écrivant à ${f.email}.`,
+        `Vous pouvez vous opposer à tout moment à ce que nous traitions vos données pour votre historique et pour protéger le formulaire en écrivant à ${f.email}.`,
         `Vous pouvez retirer votre consentement aux communications commerciales à tout moment en écrivant à ${f.email}. Ce retrait ne remet pas en cause la licéité du traitement effectué auparavant.`,
         'Vous pouvez aussi saisir l’Agence espagnole de protection des données (aepd.es).',
       ),
@@ -230,7 +230,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Ihre Rechte',
       body: lines(
         `Sie können unter ${f.email} Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen.`,
-        `Gegen die Reservierungshistorie in Ihrem Kundendatensatz und den Schutz des Formulars können Sie jederzeit unter ${f.email} Widerspruch einlegen.`,
+        `Gegen die Verarbeitung Ihrer Daten für Ihre Reservierungshistorie und zum Schutz des Formulars können Sie jederzeit unter ${f.email} Widerspruch einlegen.`,
         `Ihre Einwilligung in Werbung können Sie jederzeit widerrufen, indem Sie an ${f.email} schreiben. Der Widerruf berührt nicht die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung.`,
         'Sie können sich auch bei der spanischen Datenschutzbehörde (aepd.es) beschweren.',
       ),
@@ -252,14 +252,14 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestire la tua prenotazione: confermarla, ricordartela e avvisarti delle modifiche. Base giuridica: l’esecuzione di un contratto o di misure precontrattuali adottate su tua richiesta (art. 6, par. 1, lett. b) GDPR).',
         'Tenere lo storico delle tue prenotazioni presso il ristorante (visite, cancellazioni e mancate presentazioni) per servirti meglio. Base giuridica: il legittimo interesse del ristorante (art. 6, par. 1, lett. f) GDPR).',
-        'Proteggere il modulo dagli abusi: Cloudflare Turnstile verifica il tuo browser e il tuo indirizzo IP, e nel nostro database salviamo solo un’impronta del tuo indirizzo IP, da cui non è possibile ricavare l’indirizzo IP e che viene cancellata entro al massimo 24 ore. Il nostro fornitore di hosting (Vercel) registra l’indirizzo IP nei suoi log tecnici per alcuni giorni. Base giuridica: il legittimo interesse alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
+        'Proteggere il modulo dagli abusi: Cloudflare Turnstile verifica il tuo browser e il tuo indirizzo IP, e nel nostro database salviamo solo un’impronta del tuo indirizzo IP, da cui non è possibile ricavare l’indirizzo IP e che viene cancellata entro 24 ore al massimo. Il nostro fornitore di hosting (Vercel) registra l’indirizzo IP nei suoi log tecnici per alcuni giorni. Base giuridica: il legittimo interesse alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
         'Inviarti comunicazioni commerciali del ristorante, solo se lo accetti. Base giuridica: il tuo consenso (art. 6, par. 1, lett. a) GDPR).',
         'Non prendiamo decisioni automatizzate che ti riguardano.',
       ),
     },
     {
       heading: 'Conservazione',
-      body: 'I dati delle tue prenotazioni e della tua scheda cliente sono conservati finché hai un rapporto con il ristorante e vengono anonimizzati dopo 3 anni senza attività. L’impronta del tuo indirizzo IP viene cancellata entro al massimo 24 ore.',
+      body: 'I dati delle tue prenotazioni e della tua scheda cliente sono conservati finché hai un rapporto con il ristorante e vengono anonimizzati dopo 3 anni senza attività. L’impronta del tuo indirizzo IP viene cancellata entro 24 ore al massimo.',
     },
     {
       heading: 'Destinatari e trasferimenti',
@@ -272,7 +272,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'I tuoi diritti',
       body: lines(
         `Puoi chiedere accesso, rettifica, cancellazione, limitazione del trattamento e portabilità scrivendo a ${f.email}.`,
-        `Puoi opporti in qualsiasi momento allo storico della tua scheda cliente e alla protezione del modulo scrivendo a ${f.email}.`,
+        `Puoi opporti in qualsiasi momento al trattamento dei tuoi dati per il tuo storico e per proteggere il modulo scrivendo a ${f.email}.`,
         `Puoi revocare il tuo consenso alle comunicazioni commerciali in qualsiasi momento scrivendo a ${f.email}. La revoca non pregiudica la liceità del trattamento effettuato prima.`,
         'Puoi anche presentare reclamo all’Agenzia spagnola per la protezione dei dati (aepd.es).',
       ),

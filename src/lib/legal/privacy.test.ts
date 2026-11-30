@@ -70,7 +70,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
   it: {
     processors: 'Supabase (UE), Vercel, Resend e Cloudflare (Turnstile)',
     years: '3 anni',
-    hours: 'entro al massimo 24 ore',
+    hours: 'entro 24 ore al massimo',
     usa: 'USA',
     frankfurt: 'Francoforte',
     allergies: 'allergie',
@@ -113,9 +113,9 @@ describe('política de privacidad de las reservas', () => {
     const text = privacySections(SAMPLE_RESTAURANT, 'es').map((s) => s.body).join(' ');
     expect(text).not.toContain('Mientras sea necesario');
     for (const sentence of [
-      'Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP, que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) registra la IP en sus registros técnicos durante unos días.',
+      'Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) guarda la IP en sus registros técnicos durante unos días.',
       'Vercel, Resend y Cloudflare son empresas de EE. UU.: los datos que tratan pueden transferirse a ese país, con la garantía del Marco de Privacidad de Datos UE-EE. UU. o de cláusulas contractuales tipo.',
-      'Puedes oponerte en cualquier momento al historial de tu ficha y a la protección del formulario escribiendo a hola@lataberna.es.',
+      'Puedes oponerte en cualquier momento a que tratemos tus datos para tu historial y para proteger el formulario escribiendo a hola@lataberna.es.',
       'Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a hola@lataberna.es. Retirarlo no afecta a la licitud del tratamiento anterior.',
       'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
     ]) {
