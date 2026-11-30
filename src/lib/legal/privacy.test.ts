@@ -1,19 +1,86 @@
 import { describe, expect, it } from 'vitest';
+import { getBookingMessages } from '@/lib/i18n/booking';
 import { LOCALES, type Locale } from '@/lib/i18n/locales';
 import { SAMPLE_RESTAURANT } from '@/lib/public/fixtures';
 import { privacySections } from './privacy';
 
-type LocalFacts = { processors: string; years: string; hours: string; usa: string; allergies: string; article: (letter: string) => string };
-
-/** Lo que cambia con el idioma: subencargados, plazos, EE. UU., el aviso de las alergias y cómo se cita el art. 6.1 RGPD. */
-const LOCAL_FACTS: Record<Locale, LocalFacts> = {
-  es: { processors: 'Supabase (UE), Vercel, Resend y Cloudflare (Turnstile)', years: '3 años', hours: '24 horas', usa: 'EE. UU.', allergies: 'alergias', article: (l) => `art. 6.1.${l} RGPD` },
-  en: { processors: 'Supabase (EU), Vercel, Resend and Cloudflare (Turnstile)', years: '3 years', hours: '24 hours', usa: 'US', allergies: 'allergies', article: (l) => `Art. 6(1)(${l}) GDPR` },
-  ca: { processors: 'Supabase (UE), Vercel, Resend i Cloudflare (Turnstile)', years: '3 anys', hours: '24 hores', usa: 'EUA', allergies: 'al·lèrgies', article: (l) => `art. 6.1.${l} RGPD` },
-  fr: { processors: 'Supabase (UE), Vercel, Resend et Cloudflare (Turnstile)', years: '3 ans', hours: '24 heures', usa: 'États-Unis', allergies: 'allergies', article: (l) => `art. 6.1.${l} du RGPD` },
-  de: { processors: 'Supabase (EU), Vercel, Resend und Cloudflare (Turnstile)', years: '3 Jahren', hours: '24 Stunden', usa: 'USA', allergies: 'Allergien', article: (l) => `Art. 6 Abs. 1 lit. ${l} DSGVO` },
-  it: { processors: 'Supabase (UE), Vercel, Resend e Cloudflare (Turnstile)', years: '3 anni', hours: '24 ore', usa: 'USA', allergies: 'allergie', article: (l) => `art. 6, par. 1, lett. ${l}) GDPR` },
+type LocalFacts = {
+  processors: string;
+  years: string;
+  hours: string;
+  usa: string;
+  frankfurt: string;
+  allergies: string;
+  noAutomated: string;
+  article: (letter: string) => string;
 };
+
+/** Lo que cambia con el idioma: subencargados, plazos, EE. UU., Fráncfort, alergias, decisiones automatizadas y la cita del art. 6.1. */
+const LOCAL_FACTS: Record<Locale, LocalFacts> = {
+  es: {
+    processors: 'Supabase (UE), Vercel, Resend y Cloudflare (Turnstile)',
+    years: '3 años',
+    hours: 'un plazo máximo de 24 horas',
+    usa: 'EE. UU.',
+    frankfurt: 'Fráncfort',
+    allergies: 'alergias',
+    noAutomated: 'No tomamos decisiones automatizadas sobre ti.',
+    article: (l) => `art. 6.1.${l} RGPD`,
+  },
+  en: {
+    processors: 'Supabase (EU), Vercel, Resend and Cloudflare (Turnstile)',
+    years: '3 years',
+    hours: 'within 24 hours at the latest',
+    usa: 'US',
+    frankfurt: 'Frankfurt',
+    allergies: 'allergies',
+    noAutomated: 'We do not make automated decisions about you.',
+    article: (l) => `Art. 6(1)(${l}) GDPR`,
+  },
+  ca: {
+    processors: 'Supabase (UE), Vercel, Resend i Cloudflare (Turnstile)',
+    years: '3 anys',
+    hours: 'un termini màxim de 24 hores',
+    usa: 'EUA',
+    frankfurt: 'Frankfurt',
+    allergies: 'al·lèrgies',
+    noAutomated: 'No prenem decisions automatitzades sobre tu.',
+    article: (l) => `art. 6.1.${l} RGPD`,
+  },
+  fr: {
+    processors: 'Supabase (UE), Vercel, Resend et Cloudflare (Turnstile)',
+    years: '3 ans',
+    hours: 'un délai maximal de 24 heures',
+    usa: 'États-Unis',
+    frankfurt: 'Francfort',
+    allergies: 'allergies',
+    noAutomated: 'Nous ne prenons aucune décision automatisée vous concernant.',
+    article: (l) => `art. 6.1.${l} du RGPD`,
+  },
+  de: {
+    processors: 'Supabase (EU), Vercel, Resend und Cloudflare (Turnstile)',
+    years: '3 Jahren',
+    hours: 'spätestens nach 24 Stunden',
+    usa: 'USA',
+    frankfurt: 'Frankfurt',
+    allergies: 'Allergien',
+    noAutomated: 'Wir treffen keine automatisierten Entscheidungen über Sie.',
+    article: (l) => `Art. 6 Abs. 1 lit. ${l} DSGVO`,
+  },
+  it: {
+    processors: 'Supabase (UE), Vercel, Resend e Cloudflare (Turnstile)',
+    years: '3 anni',
+    hours: 'entro al massimo 24 ore',
+    usa: 'USA',
+    frankfurt: 'Francoforte',
+    allergies: 'allergie',
+    noAutomated: 'Non prendiamo decisioni automatizzate che ti riguardano.',
+    article: (l) => `art. 6, par. 1, lett. ${l}) GDPR`,
+  },
+};
+
+/** Lo que la app no hace o no es cierto: ni enlace de baja en los envíos, ni la huella es un cifrado. */
+const UNTRUE = /baja|unsubscribe|baixa|désinscri|abmelde|disiscri|cifrad|encrypt|xifrad|chiffr|verschlüssel|cifrat/i;
 
 /** `needle` como palabras sueltas: «3 años» no vale dentro de «28013 años». */
 const asWords = (needle: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'u');
@@ -31,16 +98,29 @@ describe('política de privacidad de las reservas', () => {
       expect(text, `${locale}: subencargados`).toContain(local.processors);
       // Reserva (contrato o medidas precontractuales), ficha y seguridad (interés legítimo) y comerciales (consentimiento).
       for (const letter of ['a', 'b', 'f']) expect(text, `${locale}: art. 6.1.${letter}`).toContain(local.article(letter));
-      for (const fact of [local.years, local.hours, local.usa, local.allergies]) expect(text, `${locale}: ${fact}`).toMatch(asWords(fact));
+      for (const fact of [local.years, local.hours, local.usa, local.frankfurt, local.allergies]) expect(text, `${locale}: ${fact}`).toMatch(asWords(fact));
+      expect(text, `${locale}: decisiones automatizadas`).toContain(local.noAutomated);
+      expect(text, locale).not.toMatch(UNTRUE);
+      // El campo de notas se llama igual que en el formulario.
+      const notesLabel = getBookingMessages(locale).notes.replace(/\s*\(.*\)$/, '');
+      expect(text, `${locale}: ${notesLabel}`).toMatch(asWords(notesLabel));
       for (const s of sections) expect(s.heading.trim() && s.body.trim(), locale).toBeTruthy();
       for (const s of sections) for (const line of s.body.split('\n')) expect(line.trim(), `${locale}: ${s.heading}`).not.toBe('');
     }
   });
 
-  it('el plazo es solo el de la ficha (3 años sin actividad), sin «mientras sea necesario para tu reserva»', () => {
+  it('en castellano, los textos de la revisión (plazo, IP, transferencias, oposición y consentimiento)', () => {
     const text = privacySections(SAMPLE_RESTAURANT, 'es').map((s) => s.body).join(' ');
     expect(text).not.toContain('Mientras sea necesario');
-    expect(text).toContain('También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).');
+    for (const sentence of [
+      'Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP, que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) registra la IP en sus registros técnicos durante unos días.',
+      'Vercel, Resend y Cloudflare son empresas de EE. UU.: los datos que tratan pueden transferirse a ese país, con la garantía del Marco de Privacidad de Datos UE-EE. UU. o de cláusulas contractuales tipo.',
+      'Puedes oponerte en cualquier momento al historial de tu ficha y a la protección del formulario escribiendo a hola@lataberna.es.',
+      'Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a hola@lataberna.es. Retirarlo no afecta a la licitud del tratamiento anterior.',
+      'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
+    ]) {
+      expect(text).toContain(sentence);
+    }
   });
 
   it('sin razón social usa el nombre del restaurante', () => {

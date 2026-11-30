@@ -21,8 +21,9 @@ const lines = (...paragraphs: string[]) => paragraphs.join('\n');
 
 /**
  * Política de privacidad de las reservas (plantilla PENDIENTE DE REVISIÓN LEGAL), en los seis idiomas, con lo que pide
- * el art. 13 del RGPD. La huella de la IP es la del límite de intentos (rate_limits, se borra a las 24 h); la
- * anonimización a los 3 años llega en el Hito 5.
+ * el art. 13 del RGPD. La huella de la IP es la del límite de intentos (rate_limits: la tarea
+ * horaria borra las ventanas de 23 h o más, así que ninguna dura más de 24 h); la anonimización a los 3 años llega en
+ * el Hito 5. Sin enlace de baja: la app aún no envía comunicaciones comerciales.
  */
 const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   es: (f) => [
@@ -32,8 +33,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'Qué datos te pedimos',
       body: lines(
-        'Para reservar necesitamos tu nombre, tu email y tu teléfono: sin ellos no podemos hacer la reserva. Las notas y las comunicaciones comerciales son opcionales.',
-        'No escribas en las notas datos de salud (por ejemplo, alergias): coméntalos en persona con el personal del restaurante.',
+        'Para reservar necesitamos tu nombre, tu email y tu teléfono: sin ellos no podemos hacer la reserva. El campo «Notas» y las comunicaciones comerciales son opcionales.',
+        'No escribas datos de salud en «Notas» (por ejemplo, alergias): coméntalos en persona con el personal del restaurante.',
       ),
     },
     {
@@ -41,26 +42,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestionar tu reserva: confirmarla, recordártela y avisarte de cambios. Base legal: la ejecución de un contrato o la aplicación de medidas precontractuales a petición tuya (art. 6.1.b RGPD).',
         'Llevar tu historial de reservas con el restaurante (visitas, cancelaciones y ausencias) para atenderte mejor. Base legal: el interés legítimo del restaurante (art. 6.1.f RGPD).',
-        'Proteger el formulario frente a abusos, con Cloudflare Turnstile y una huella cifrada de tu IP (no guardamos la IP), que se borra a las 24 horas. Base legal: el interés legítimo en la seguridad del servicio (art. 6.1.f RGPD).',
+        'Proteger el formulario frente a abusos: Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP, que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) registra la IP en sus registros técnicos durante unos días. Base legal: el interés legítimo en la seguridad del servicio (art. 6.1.f RGPD).',
         'Enviarte comunicaciones comerciales del restaurante, solo si lo aceptas. Base legal: tu consentimiento (art. 6.1.a RGPD).',
+        'No tomamos decisiones automatizadas sobre ti.',
       ),
     },
     {
       heading: 'Cuánto tiempo los conservamos',
-      body: 'Los datos de tus reservas y de tu ficha de cliente se conservan mientras tengas relación con el restaurante y se anonimizan cuando pasan 3 años sin actividad. La huella de tu IP se borra a las 24 horas.',
+      body: 'Los datos de tus reservas y de tu ficha de cliente se conservan mientras tengas relación con el restaurante y se anonimizan cuando pasan 3 años sin actividad. La huella de tu IP se borra en un plazo máximo de 24 horas.',
     },
     {
       heading: 'Destinatarios y transferencias',
       body: lines(
-        `No vendemos ni cedemos tus datos. Los tratan por nuestra cuenta estos subencargados: ${SUBPROCESSORS.es}.`,
-        `Vercel, Resend y Cloudflare están fuera de la UE (en EE. UU.): esas transferencias se amparan en el Marco de Privacidad de Datos UE-EE. UU. o en cláusulas contractuales tipo. Puedes pedir una copia de estas garantías escribiendo a ${f.email}.`,
+        `No vendemos ni cedemos tus datos. Los tratan por nuestra cuenta estos subencargados: ${SUBPROCESSORS.es}. Supabase guarda los datos en la UE (Fráncfort).`,
+        `Vercel, Resend y Cloudflare son empresas de EE. UU.: los datos que tratan pueden transferirse a ese país, con la garantía del Marco de Privacidad de Datos UE-EE. UU. o de cláusulas contractuales tipo. Puedes pedir una copia de estas garantías escribiendo a ${f.email}.`,
       ),
     },
     {
       heading: 'Tus derechos',
       body: lines(
-        `Puedes pedir acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad escribiendo a ${f.email}.`,
-        `Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras, escribiendo a ${f.email} o desde el enlace de baja que incluye cada comunicación. Retirarlo no afecta a la licitud del tratamiento anterior.`,
+        `Puedes pedir acceso, rectificación, supresión, limitación del tratamiento y portabilidad escribiendo a ${f.email}.`,
+        `Puedes oponerte en cualquier momento al historial de tu ficha y a la protección del formulario escribiendo a ${f.email}.`,
+        `Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a ${f.email}. Retirarlo no afecta a la licitud del tratamiento anterior.`,
         'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
       ),
     },
@@ -72,8 +75,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'What we ask you for',
       body: lines(
-        'To book, we need your name, email and phone number: without them we cannot make the booking. Notes and marketing are optional.',
-        'Please do not write health data in the notes (for example, allergies): discuss it in person with the restaurant staff.',
+        'To book, we need your name, email and phone number: without them we cannot make the booking. Notes and agreeing to marketing are optional.',
+        'Do not write health data (for example, allergies) in “Notes”: please tell the restaurant staff in person instead.',
       ),
     },
     {
@@ -81,26 +84,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Managing your booking: confirming it, reminding you and telling you about changes. Legal basis: performance of a contract or steps taken at your request before entering into one (Art. 6(1)(b) GDPR).',
         'Keeping your booking history with the restaurant (visits, cancellations and no-shows) to serve you better. Legal basis: the restaurant’s legitimate interest (Art. 6(1)(f) GDPR).',
-        'Protecting the form against abuse, with Cloudflare Turnstile and an encrypted fingerprint of your IP address (we do not store the IP address itself), which is deleted after 24 hours. Legal basis: legitimate interest in keeping the service secure (Art. 6(1)(f) GDPR).',
+        'Protecting the form against abuse: Cloudflare Turnstile checks your browser and your IP address, and in our database we only store a fingerprint of your IP address, from which the IP address cannot be recovered and which is deleted within 24 hours at the latest. Our hosting provider (Vercel) records the IP address in its technical logs for a few days. Legal basis: legitimate interest in keeping the service secure (Art. 6(1)(f) GDPR).',
         'Sending you marketing from the restaurant, only if you agree. Legal basis: your consent (Art. 6(1)(a) GDPR).',
+        'We do not make automated decisions about you.',
       ),
     },
     {
       heading: 'How long we keep it',
-      body: 'The data from your bookings and your customer record is kept for as long as you have a relationship with the restaurant, and anonymised after 3 years without activity. The fingerprint of your IP address is deleted after 24 hours.',
+      body: 'The data from your bookings and your customer record is kept for as long as you have a relationship with the restaurant, and anonymised after 3 years without activity. The fingerprint of your IP address is deleted within 24 hours at the latest.',
     },
     {
       heading: 'Recipients and transfers',
       body: lines(
-        `We do not sell or disclose your data. Our sub-processors process it on our behalf: ${SUBPROCESSORS.en}.`,
-        `Vercel, Resend and Cloudflare are outside the EU (in the US): these transfers rely on the EU-US Data Privacy Framework or on standard contractual clauses. You can request a copy of these safeguards by writing to ${f.email}.`,
+        `We do not sell or disclose your data. Our sub-processors process it on our behalf: ${SUBPROCESSORS.en}. Supabase stores the data in the EU (Frankfurt).`,
+        `Vercel, Resend and Cloudflare are US companies: the data they process may be transferred to the US, with the safeguard of the EU-US Data Privacy Framework or standard contractual clauses. You can request a copy of these safeguards by writing to ${f.email}.`,
       ),
     },
     {
       heading: 'Your rights',
       body: lines(
-        `You can request access, rectification, erasure, objection, restriction of processing and portability by writing to ${f.email}.`,
-        `You can withdraw your consent to marketing at any time by writing to ${f.email} or using the unsubscribe link included in every message. Withdrawing it does not affect the lawfulness of processing before the withdrawal.`,
+        `You can request access, rectification, erasure, restriction of processing and portability by writing to ${f.email}.`,
+        `You can object at any time to the history in your customer record and to the protection of the form by writing to ${f.email}.`,
+        `You can withdraw your consent to marketing at any time by writing to ${f.email}. Withdrawing it does not affect the lawfulness of processing before the withdrawal.`,
         'You can also complain to the Spanish Data Protection Agency (aepd.es).',
       ),
     },
@@ -112,8 +117,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'Quines dades et demanem',
       body: lines(
-        'Per reservar necessitem el teu nom, el teu correu i el teu telèfon: sense aquestes dades no podem fer la reserva. Les notes i les comunicacions comercials són opcionals.',
-        'No escriguis a les notes dades de salut (per exemple, al·lèrgies): comenta-les en persona amb el personal del restaurant.',
+        'Per reservar necessitem el teu nom, el teu correu i el teu telèfon: sense aquestes dades no podem fer la reserva. El camp «Notes» i les comunicacions comercials són opcionals.',
+        'No escriguis dades de salut a «Notes» (per exemple, al·lèrgies): comenta-les en persona amb el personal del restaurant.',
       ),
     },
     {
@@ -121,26 +126,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestionar la teva reserva: confirmar-la, recordar-te-la i avisar-te de canvis. Base legal: l’execució d’un contracte o l’aplicació de mesures precontractuals a petició teva (art. 6.1.b RGPD).',
         'Portar el teu historial de reserves amb el restaurant (visites, cancel·lacions i absències) per atendre’t millor. Base legal: l’interès legítim del restaurant (art. 6.1.f RGPD).',
-        'Protegir el formulari d’abusos, amb Cloudflare Turnstile i una empremta xifrada de la teva IP (no desem la IP), que s’esborra al cap de 24 hores. Base legal: l’interès legítim en la seguretat del servei (art. 6.1.f RGPD).',
+        'Protegir el formulari d’abusos: Cloudflare Turnstile comprova el teu navegador i la teva IP, i a la nostra base de dades només desem una empremta de la teva IP de la qual no es pot obtenir la IP, que s’esborra en un termini màxim de 24 hores. El nostre proveïdor d’allotjament (Vercel) registra la IP als seus registres tècnics durant uns dies. Base legal: l’interès legítim en la seguretat del servei (art. 6.1.f RGPD).',
         'Enviar-te comunicacions comercials del restaurant, només si ho acceptes. Base legal: el teu consentiment (art. 6.1.a RGPD).',
+        'No prenem decisions automatitzades sobre tu.',
       ),
     },
     {
       heading: 'Quant de temps les conservem',
-      body: 'Les dades de les teves reserves i de la teva fitxa de client es conserven mentre tinguis relació amb el restaurant i s’anonimitzen quan passen 3 anys sense activitat. L’empremta de la teva IP s’esborra al cap de 24 hores.',
+      body: 'Les dades de les teves reserves i de la teva fitxa de client es conserven mentre tinguis relació amb el restaurant i s’anonimitzen quan passen 3 anys sense activitat. L’empremta de la teva IP s’esborra en un termini màxim de 24 hores.',
     },
     {
       heading: 'Destinataris i transferències',
       body: lines(
-        `No venem ni cedim les teves dades. Les tracten per compte nostre aquests subencarregats: ${SUBPROCESSORS.ca}.`,
-        `Vercel, Resend i Cloudflare són fora de la UE (als EUA): aquestes transferències s’emparen en el Marc de Privadesa de Dades UE-EUA o en clàusules contractuals tipus. Pots demanar una còpia d’aquestes garanties escrivint a ${f.email}.`,
+        `No venem ni cedim les teves dades. Les tracten per compte nostre aquests subencarregats: ${SUBPROCESSORS.ca}. Supabase desa les dades a la UE (Frankfurt).`,
+        `Vercel, Resend i Cloudflare són empreses dels EUA: les dades que tracten es poden transferir a aquest país, amb la garantia del Marc de Privadesa de Dades UE-EUA o de clàusules contractuals tipus. Pots demanar una còpia d’aquestes garanties escrivint a ${f.email}.`,
       ),
     },
     {
       heading: 'Els teus drets',
       body: lines(
-        `Pots demanar accés, rectificació, supressió, oposició, limitació del tractament i portabilitat escrivint a ${f.email}.`,
-        `Pots retirar el teu consentiment a les comunicacions comercials quan vulguis, escrivint a ${f.email} o des de l’enllaç de baixa que inclou cada comunicació. Retirar-lo no afecta la licitud del tractament anterior.`,
+        `Pots demanar accés, rectificació, supressió, limitació del tractament i portabilitat escrivint a ${f.email}.`,
+        `Pots oposar-te en qualsevol moment a l’historial de la teva fitxa i a la protecció del formulari escrivint a ${f.email}.`,
+        `Pots retirar el teu consentiment a les comunicacions comercials quan vulguis escrivint a ${f.email}. Retirar-lo no afecta la licitud del tractament anterior.`,
         'També pots reclamar davant l’Agència Espanyola de Protecció de Dades (aepd.es).',
       ),
     },
@@ -152,8 +159,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'Données demandées',
       body: lines(
-        'Pour réserver, nous avons besoin de votre nom, de votre e-mail et de votre téléphone : sans eux, la réservation est impossible. Les notes et les communications commerciales sont facultatives.',
-        'N’indiquez pas de données de santé dans les notes (par exemple, des allergies) : parlez-en directement avec le personnel du restaurant.',
+        'Pour réserver, nous avons besoin de votre nom, de votre e-mail et de votre numéro de téléphone : sans eux, la réservation est impossible. Le champ « Remarques » et les communications commerciales sont facultatifs.',
+        'N’indiquez pas de données de santé dans « Remarques » (par exemple, des allergies) : parlez-en de vive voix avec le personnel du restaurant.',
       ),
     },
     {
@@ -161,26 +168,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gérer votre réservation : la confirmer, vous la rappeler et vous prévenir des changements. Base légale : l’exécution d’un contrat ou de mesures précontractuelles prises à votre demande (art. 6.1.b du RGPD).',
         'Tenir l’historique de vos réservations auprès du restaurant (visites, annulations et absences) pour mieux vous accueillir. Base légale : l’intérêt légitime du restaurant (art. 6.1.f du RGPD).',
-        'Protéger le formulaire contre les abus, avec Cloudflare Turnstile et une empreinte chiffrée de votre adresse IP (nous ne conservons pas l’adresse IP), effacée au bout de 24 heures. Base légale : l’intérêt légitime à assurer la sécurité du service (art. 6.1.f du RGPD).',
+        'Protéger le formulaire contre les abus : Cloudflare Turnstile vérifie votre navigateur et votre adresse IP, et notre base de données ne conserve qu’une empreinte de votre adresse IP, qui ne permet pas de retrouver l’adresse IP et qui est effacée dans un délai maximal de 24 heures. Notre hébergeur (Vercel) enregistre l’adresse IP dans ses journaux techniques pendant quelques jours. Base légale : l’intérêt légitime à assurer la sécurité du service (art. 6.1.f du RGPD).',
         'Vous envoyer des communications commerciales du restaurant, seulement si vous l’acceptez. Base légale : votre consentement (art. 6.1.a du RGPD).',
+        'Nous ne prenons aucune décision automatisée vous concernant.',
       ),
     },
     {
       heading: 'Durée de conservation',
-      body: 'Les données de vos réservations et de votre fiche client sont conservées tant que vous êtes en relation avec le restaurant, puis anonymisées après 3 ans sans activité. L’empreinte de votre adresse IP est effacée au bout de 24 heures.',
+      body: 'Les données de vos réservations et de votre fiche client sont conservées tant que vous êtes en relation avec le restaurant, puis anonymisées après 3 ans sans activité. L’empreinte de votre adresse IP est effacée dans un délai maximal de 24 heures.',
     },
     {
       heading: 'Destinataires et transferts',
       body: lines(
-        `Nous ne vendons ni ne cédons vos données. Nos sous-traitants ultérieurs les traitent pour notre compte : ${SUBPROCESSORS.fr}.`,
-        `Vercel, Resend et Cloudflare sont situés hors de l’UE (aux États-Unis) : ces transferts reposent sur le cadre de protection des données UE-États-Unis ou sur des clauses contractuelles types. Vous pouvez demander une copie de ces garanties en écrivant à ${f.email}.`,
+        `Nous ne vendons ni ne cédons vos données. Nos sous-traitants ultérieurs les traitent pour notre compte : ${SUBPROCESSORS.fr}. Supabase stocke les données dans l’UE (Francfort).`,
+        `Vercel, Resend et Cloudflare sont des entreprises américaines : les données qu’elles traitent peuvent être transférées aux États-Unis, avec la garantie du cadre de protection des données UE-États-Unis ou de clauses contractuelles types. Vous pouvez demander une copie de ces garanties en écrivant à ${f.email}.`,
       ),
     },
     {
       heading: 'Vos droits',
       body: lines(
-        `Vous pouvez demander l’accès, la rectification, l’effacement, l’opposition, la limitation du traitement et la portabilité en écrivant à ${f.email}.`,
-        `Vous pouvez retirer votre consentement aux communications commerciales à tout moment, en écrivant à ${f.email} ou via le lien de désinscription présent dans chaque message. Ce retrait ne remet pas en cause la licéité du traitement effectué auparavant.`,
+        `Vous pouvez demander l’accès, la rectification, l’effacement, la limitation du traitement et la portabilité en écrivant à ${f.email}.`,
+        `Vous pouvez vous opposer à tout moment à l’historique de votre fiche client et à la protection du formulaire en écrivant à ${f.email}.`,
+        `Vous pouvez retirer votre consentement aux communications commerciales à tout moment en écrivant à ${f.email}. Ce retrait ne remet pas en cause la licéité du traitement effectué auparavant.`,
         'Vous pouvez aussi saisir l’Agence espagnole de protection des données (aepd.es).',
       ),
     },
@@ -192,8 +201,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'Erforderliche Angaben',
       body: lines(
-        'Für eine Reservierung benötigen wir Ihren Namen, Ihre E-Mail-Adresse und Ihre Telefonnummer: Ohne diese Angaben ist keine Reservierung möglich. Notizen und die Einwilligung in Werbung sind freiwillig.',
-        'Bitte tragen Sie in die Notizen keine Gesundheitsdaten ein (zum Beispiel Allergien): Besprechen Sie diese persönlich mit dem Personal des Restaurants.',
+        'Für eine Reservierung benötigen wir Ihren Namen, Ihre E-Mail-Adresse und Ihre Telefonnummer: Ohne diese Angaben ist keine Reservierung möglich. Das Feld „Anmerkungen“ und die Einwilligung in Werbung sind freiwillig.',
+        'Bitte tragen Sie unter „Anmerkungen“ keine Gesundheitsdaten ein (zum Beispiel Allergien): Besprechen Sie diese persönlich mit dem Personal des Restaurants.',
       ),
     },
     {
@@ -201,26 +210,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Verwaltung Ihrer Reservierung: Bestätigung, Erinnerung und Hinweise auf Änderungen. Rechtsgrundlage: Vertragserfüllung oder vorvertragliche Maßnahmen auf Ihre Anfrage (Art. 6 Abs. 1 lit. b DSGVO).',
         'Führung Ihrer Reservierungshistorie beim Restaurant (Besuche, Stornierungen und Nichterscheinen), um Sie besser zu betreuen. Rechtsgrundlage: berechtigtes Interesse des Restaurants (Art. 6 Abs. 1 lit. f DSGVO).',
-        'Schutz des Formulars vor Missbrauch, mit Cloudflare Turnstile und einem verschlüsselten Fingerabdruck Ihrer IP-Adresse (die IP-Adresse selbst speichern wir nicht), der nach 24 Stunden gelöscht wird. Rechtsgrundlage: berechtigtes Interesse an der Sicherheit des Dienstes (Art. 6 Abs. 1 lit. f DSGVO).',
-        'Die Zusendung von Werbung des Restaurants, nur mit Ihrer Einwilligung. Rechtsgrundlage: Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).',
+        'Schutz des Formulars vor Missbrauch: Cloudflare Turnstile prüft Ihren Browser und Ihre IP-Adresse, und in unserer Datenbank speichern wir nur einen Fingerabdruck Ihrer IP-Adresse, aus dem sich die IP-Adresse nicht ermitteln lässt und der spätestens nach 24 Stunden gelöscht wird. Unser Hosting-Anbieter (Vercel) protokolliert die IP-Adresse einige Tage lang in seinen technischen Logs. Rechtsgrundlage: berechtigtes Interesse an der Sicherheit des Dienstes (Art. 6 Abs. 1 lit. f DSGVO).',
+        'Zusendung von Werbung des Restaurants, nur mit Ihrer Einwilligung. Rechtsgrundlage: Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).',
+        'Wir treffen keine automatisierten Entscheidungen über Sie.',
       ),
     },
     {
       heading: 'Speicherdauer',
-      body: 'Die Daten Ihrer Reservierungen und Ihres Kundenprofils werden gespeichert, solange Sie mit dem Restaurant in Verbindung stehen, und nach 3 Jahren ohne Aktivität anonymisiert. Der Fingerabdruck Ihrer IP-Adresse wird nach 24 Stunden gelöscht.',
+      body: 'Die Daten Ihrer Reservierungen und Ihres Kundendatensatzes werden gespeichert, solange Sie mit dem Restaurant in Verbindung stehen, und nach 3 Jahren ohne Aktivität anonymisiert. Der Fingerabdruck Ihrer IP-Adresse wird spätestens nach 24 Stunden gelöscht.',
     },
     {
       heading: 'Empfänger und Übermittlungen',
       body: lines(
-        `Wir verkaufen Ihre Daten nicht und geben sie nicht weiter. Unsere Unterauftragsverarbeiter verarbeiten sie in unserem Auftrag: ${SUBPROCESSORS.de}.`,
-        `Vercel, Resend und Cloudflare befinden sich außerhalb der EU (in den USA): Diese Übermittlungen stützen sich auf den EU-US-Datenschutzrahmen oder auf Standardvertragsklauseln. Eine Kopie dieser Garantien können Sie unter ${f.email} anfordern.`,
+        `Wir verkaufen Ihre Daten nicht und geben sie nicht weiter. Unsere Unterauftragsverarbeiter verarbeiten sie in unserem Auftrag: ${SUBPROCESSORS.de}. Supabase speichert die Daten in der EU (Frankfurt).`,
+        `Vercel, Resend und Cloudflare sind US-Unternehmen: Die Daten, die sie verarbeiten, können in die USA übermittelt werden, abgesichert durch den EU-US-Datenschutzrahmen oder durch Standardvertragsklauseln. Eine Kopie dieser Garantien können Sie unter ${f.email} anfordern.`,
       ),
     },
     {
       heading: 'Ihre Rechte',
       body: lines(
-        `Sie können unter ${f.email} Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen sowie Widerspruch einlegen.`,
-        `Ihre Einwilligung in Werbung können Sie jederzeit widerrufen, indem Sie an ${f.email} schreiben oder den Abmeldelink in jeder Nachricht nutzen. Der Widerruf berührt nicht die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung.`,
+        `Sie können unter ${f.email} Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen.`,
+        `Gegen die Reservierungshistorie in Ihrem Kundendatensatz und den Schutz des Formulars können Sie jederzeit unter ${f.email} Widerspruch einlegen.`,
+        `Ihre Einwilligung in Werbung können Sie jederzeit widerrufen, indem Sie an ${f.email} schreiben. Der Widerruf berührt nicht die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung.`,
         'Sie können sich auch bei der spanischen Datenschutzbehörde (aepd.es) beschweren.',
       ),
     },
@@ -232,8 +243,8 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     {
       heading: 'Dati richiesti',
       body: lines(
-        'Per prenotare ci servono il tuo nome, la tua email e il tuo telefono: senza questi dati non possiamo registrare la prenotazione. Le note e le comunicazioni commerciali sono facoltative.',
-        'Non scrivere nelle note dati sulla salute (per esempio, allergie): parlane di persona con il personale del ristorante.',
+        'Per prenotare ci servono il tuo nome, la tua email e il tuo numero di telefono: senza questi dati non possiamo registrare la prenotazione. Il campo «Note» e le comunicazioni commerciali sono facoltativi.',
+        'Non scrivere in «Note» dati relativi alla salute (per esempio, allergie): parlane di persona con il personale del ristorante.',
       ),
     },
     {
@@ -241,26 +252,28 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       body: lines(
         'Gestire la tua prenotazione: confermarla, ricordartela e avvisarti delle modifiche. Base giuridica: l’esecuzione di un contratto o di misure precontrattuali adottate su tua richiesta (art. 6, par. 1, lett. b) GDPR).',
         'Tenere lo storico delle tue prenotazioni presso il ristorante (visite, cancellazioni e mancate presentazioni) per servirti meglio. Base giuridica: il legittimo interesse del ristorante (art. 6, par. 1, lett. f) GDPR).',
-        'Proteggere il modulo dagli abusi, con Cloudflare Turnstile e un’impronta cifrata del tuo indirizzo IP (non salviamo l’indirizzo IP), che viene cancellata dopo 24 ore. Base giuridica: il legittimo interesse alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
+        'Proteggere il modulo dagli abusi: Cloudflare Turnstile verifica il tuo browser e il tuo indirizzo IP, e nel nostro database salviamo solo un’impronta del tuo indirizzo IP, da cui non è possibile ricavare l’indirizzo IP e che viene cancellata entro al massimo 24 ore. Il nostro fornitore di hosting (Vercel) registra l’indirizzo IP nei suoi log tecnici per alcuni giorni. Base giuridica: il legittimo interesse alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
         'Inviarti comunicazioni commerciali del ristorante, solo se lo accetti. Base giuridica: il tuo consenso (art. 6, par. 1, lett. a) GDPR).',
+        'Non prendiamo decisioni automatizzate che ti riguardano.',
       ),
     },
     {
       heading: 'Conservazione',
-      body: 'I dati delle tue prenotazioni e della tua scheda cliente sono conservati finché hai un rapporto con il ristorante e vengono anonimizzati dopo 3 anni senza attività. L’impronta del tuo indirizzo IP viene cancellata dopo 24 ore.',
+      body: 'I dati delle tue prenotazioni e della tua scheda cliente sono conservati finché hai un rapporto con il ristorante e vengono anonimizzati dopo 3 anni senza attività. L’impronta del tuo indirizzo IP viene cancellata entro al massimo 24 ore.',
     },
     {
       heading: 'Destinatari e trasferimenti',
       body: lines(
-        `Non vendiamo né cediamo i tuoi dati. Li trattano per nostro conto questi sub-responsabili: ${SUBPROCESSORS.it}.`,
-        `Vercel, Resend e Cloudflare si trovano fuori dall’UE (negli USA): questi trasferimenti si basano sul Data Privacy Framework UE-USA o su clausole contrattuali tipo. Puoi chiedere una copia di queste garanzie scrivendo a ${f.email}.`,
+        `Non vendiamo né cediamo i tuoi dati. Li trattano per nostro conto questi sub-responsabili: ${SUBPROCESSORS.it}. Supabase conserva i dati nell’UE (Francoforte).`,
+        `Vercel, Resend e Cloudflare sono aziende statunitensi: i dati che trattano possono essere trasferiti negli USA, con la garanzia del Data Privacy Framework UE-USA o di clausole contrattuali tipo. Puoi chiedere una copia di queste garanzie scrivendo a ${f.email}.`,
       ),
     },
     {
       heading: 'I tuoi diritti',
       body: lines(
-        `Puoi chiedere accesso, rettifica, cancellazione, opposizione, limitazione del trattamento e portabilità scrivendo a ${f.email}.`,
-        `Puoi revocare il tuo consenso alle comunicazioni commerciali in qualsiasi momento, scrivendo a ${f.email} o tramite il link di disiscrizione presente in ogni comunicazione. La revoca non pregiudica la liceità del trattamento effettuato prima.`,
+        `Puoi chiedere accesso, rettifica, cancellazione, limitazione del trattamento e portabilità scrivendo a ${f.email}.`,
+        `Puoi opporti in qualsiasi momento allo storico della tua scheda cliente e alla protezione del modulo scrivendo a ${f.email}.`,
+        `Puoi revocare il tuo consenso alle comunicazioni commerciali in qualsiasi momento scrivendo a ${f.email}. La revoca non pregiudica la liceità del trattamento effettuato prima.`,
         'Puoi anche presentare reclamo all’Agenzia spagnola per la protezione dei dati (aepd.es).',
       ),
     },
