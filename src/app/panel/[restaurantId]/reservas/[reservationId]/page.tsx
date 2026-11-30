@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CustomerWarnings } from '@/components/reservations/CustomerWarnings';
 import { ReservationActions } from '@/components/reservations/ReservationActions';
+import { ReservationEmails } from '@/components/reservations/ReservationEmails';
 import { ReservationForm } from '@/components/reservations/ReservationForm';
 import { reservationName, tablesText } from '@/components/reservations/ReservationItem';
 import { ReservationsNav } from '@/components/reservations/ReservationsNav';
@@ -12,7 +13,7 @@ import { requirePanelAccess } from '@/lib/auth/guards';
 import { can } from '@/lib/permissions';
 import { isActiveStatus, SOURCE_LABELS_ES } from '@/lib/reservations/codes';
 import { customerWarnings } from '@/lib/reservations/customers';
-import { getBookingConfig, getBookingDay, getReservationStart } from '@/lib/reservations/data';
+import { getBookingConfig, getBookingDay, getReservationEmails, getReservationStart } from '@/lib/reservations/data';
 import { serviceDateOf, servicesForDate } from '@/lib/reservations/day';
 import { formatPhoneDisplay } from '@/lib/reservations/phone';
 import { reservationContact } from '@/lib/reservations/rows';
@@ -39,9 +40,10 @@ export default async function ReservationPage({
   const ownDate = serviceDateOf(start, tz, config.services, config.exceptions);
   // ?fecha=: al cambiarla en el formulario, se piden los huecos de ese otro día.
   const date = dateParam(sp.fecha, ownDate);
-  const [own, other] = await Promise.all([
+  const [own, other, mail] = await Promise.all([
     getBookingDay(restaurantId, ownDate, tz),
     date === ownDate ? null : getBookingDay(restaurantId, date, tz),
+    getReservationEmails(restaurantId, reservationId),
   ]);
   const r = own.reservations.find((x) => x.id === reservationId);
   if (!r) notFound();
@@ -53,6 +55,9 @@ export default async function ReservationPage({
   const time = formatTime(r.startMs, tz);
   const base = `/panel/${restaurantId}/reservas`;
   const editable = isActiveStatus(r.status) && !ctx.readOnly;
+  // Casilla de avisos al cambiarla: email de contacto (de la reserva o de la ficha), no walk-in y restaurante publicado.
+  const notify =
+    contact.email && r.source !== 'walk_in' && ctx.restaurant.status === 'active' ? { email: contact.email, checked: mail.notifyCustomer } : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,6 +96,10 @@ export default async function ReservationPage({
         </SectionCard>
       )}
 
+      <SectionCard title="Emails" intro={mail.notifyCustomer ? 'El cliente recibe los avisos de esta reserva por email.' : 'El cliente no recibe avisos por email de esta reserva.'}>
+        <ReservationEmails restaurantId={restaurantId} emails={mail.emails} timeZone={tz} readOnly={ctx.readOnly} />
+      </SectionCard>
+
       {editable ? (
         <SectionCard title="Cambiar la reserva" intro="Hora, personas, duración, mesas y notas. Si cambias la hora o las mesas, comprobamos que sigan libres.">
           <ReservationForm
@@ -105,6 +114,7 @@ export default async function ReservationPage({
             occupancy={day.occupancy}
             blocks={day.blocks}
             settings={config.settings}
+            notify={notify}
             initial={{
               time,
               partySize: r.partySize,

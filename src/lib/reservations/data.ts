@@ -1,4 +1,5 @@
 import 'server-only';
+import type { EmailKind, EmailStatus } from '@/lib/email/outbox-rules';
 import { createClient } from '@/lib/supabase/server';
 import type { SupabaseServerClient } from '@/lib/actions/run';
 import type { BookingTable } from './availability';
@@ -117,6 +118,30 @@ export async function countTables(restaurantId: string): Promise<number> {
 
 
 // Hito 4B -------------------------------------------------------------------------------------------------------
+
+export type ReservationEmail = { id: string; kind: EmailKind; status: EmailStatus; createdMs: number; sentMs: number | null };
+
+/** Si el cliente recibe avisos y el historial de emails de una reserva (RLS: miembros con reservations.manage). */
+export async function getReservationEmails(restaurantId: string, reservationId: string): Promise<{ notifyCustomer: boolean; emails: ReservationEmail[] }> {
+  const supabase = await createClient();
+  const [reservation, outbox] = await Promise.all([
+    supabase.from('reservations').select('notify_customer').eq('id', reservationId).eq('restaurant_id', restaurantId).maybeSingle(),
+    supabase
+      .from('email_outbox')
+      .select('id, kind, status, created_at, sent_at')
+      .eq('reservation_id', reservationId)
+      .eq('restaurant_id', restaurantId)
+      .order('created_at')
+      .order('kind'),
+  ]);
+  if (reservation.error) throw new Error(`reservations: ${reservation.error.message}`);
+  if (outbox.error) throw new Error(`email_outbox: ${outbox.error.message}`);
+  const rows = (outbox.data ?? []) as { id: string; kind: EmailKind; status: EmailStatus; created_at: string; sent_at: string | null }[];
+  return {
+    notifyCustomer: (reservation.data as { notify_customer: boolean } | null)?.notify_customer ?? false,
+    emails: rows.map((e) => ({ id: e.id, kind: e.kind, status: e.status, createdMs: Date.parse(e.created_at), sentMs: e.sent_at ? Date.parse(e.sent_at) : null })),
+  };
+}
 
 /** Inicios de las reservas pendientes de confirmar de ahora en adelante (para «También tienes pendientes…»). */
 export async function getUpcomingPendingStarts(restaurantId: string): Promise<number[]> {
