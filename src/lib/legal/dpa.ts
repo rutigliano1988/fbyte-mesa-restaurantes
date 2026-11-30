@@ -26,7 +26,7 @@ export const DPA_SECTIONS: { heading: string; body: string }[] = [
   },
   {
     heading: 'Subencargados',
-    body: 'Supabase (base de datos y archivos, UE), Vercel (alojamiento de la web) y Resend (envío de emails). Te avisaremos antes de añadir o cambiar alguno.',
+    body: 'Supabase (base de datos y archivos, UE), Vercel (alojamiento de la web), Resend (envío de emails) y Cloudflare (Turnstile, protección contra robots en la reserva online). Te avisaremos antes de añadir o cambiar alguno.',
   },
   {
     heading: 'Derechos de tus clientes',

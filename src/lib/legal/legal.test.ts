@@ -7,7 +7,9 @@ describe('textos legales', () => {
   it('el contrato tiene versión y secciones', () => {
     expect(DPA_VERSION).toBe('2026-11-borrador');
     expect(DPA_SECTIONS.length).toBeGreaterThan(3);
-    expect(DPA_SECTIONS.map((s) => s.body).join(' ')).toContain('Supabase');
+    expect(DPA_SECTIONS.find((s) => s.heading === 'Subencargados')?.body).toContain(
+      'Supabase (base de datos y archivos, UE), Vercel (alojamiento de la web), Resend (envío de emails) y Cloudflare (Turnstile, protección contra robots en la reserva online).',
+    );
   });
 
   it('el aviso legal lleva los datos LSSI del restaurante', () => {
