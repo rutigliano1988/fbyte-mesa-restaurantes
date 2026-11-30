@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
-import { ActionForm, FormField, FormSelect, FormTextArea, useActionForm } from '@/components/forms/ActionForm';
+import { ActionForm, FormCheckbox, FormField, FormSelect, FormTextArea, useActionForm } from '@/components/forms/ActionForm';
 import { CustomerWarnings } from '@/components/reservations/CustomerWarnings';
 import { RefreshOnError } from '@/components/reservations/RefreshOnError';
 import { TableCheckboxes } from '@/components/reservations/TableCheckboxes';
@@ -75,7 +75,6 @@ export function ReservationForm(props: Props) {
   const [tableIds, setTableIds] = useState<string[]>(initial.tableIds);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [lookup, setLookup] = useState<{ text: string; warnings: CustomerWarning[] }>({ text: '', warnings: [] });
   const [looking, startLookup] = useTransition();
   // Búsqueda del cliente: una por teléfono (no se repite al salir otra vez del campo) y solo vale la última.
@@ -254,29 +253,23 @@ export function ReservationForm(props: Props) {
         </div>
       )}
       {mode === 'create' && props.canNotify && email.trim() !== '' && (
-        <label className="flex items-start gap-2">
-          <input
-            type="checkbox"
-            name="notifyCustomer"
-            checked={notifyCustomer}
-            onChange={(e) => setNotifyCustomer(e.target.checked)}
-            className="mt-1 size-4 accent-navy"
-          />
-          <span>
-            Enviar confirmación por email
-            <span className="block text-sm text-muted">Recibirá el enlace para cambiarla o cancelarla, el recordatorio y los avisos de cambios.</span>
-          </span>
-        </label>
+        <FormCheckbox
+          name="notifyCustomer"
+          defaultChecked
+          label="Enviar confirmación por email"
+          hint="Recibirá el enlace para cambiarla o cancelarla, el recordatorio y los avisos de cambios."
+        />
       )}
       {mode === 'edit' && props.notify && (
-        <label className="flex items-start gap-2">
+        <>
           <input type="hidden" name="notifyShown" value="1" />
-          <input type="checkbox" name="notifyCustomer" defaultChecked={props.notify.checked} className="mt-1 size-4 accent-navy" />
-          <span>
-            Enviar avisos por email a {props.notify.email}
-            <span className="block text-sm text-muted">Si la activas ahora, le enviamos la confirmación con el enlace para gestionarla.</span>
-          </span>
-        </label>
+          <FormCheckbox
+            name="notifyCustomer"
+            defaultChecked={props.notify.checked}
+            label={`Enviar avisos por email a ${props.notify.email}`}
+            hint="Si la activas ahora, le enviamos la confirmación con el enlace para gestionarla."
+          />
+        </>
       )}
       {mode === 'create' && (
         <div aria-live="polite" aria-busy={looking} className="flex flex-col gap-1 text-sm">

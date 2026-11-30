@@ -54,12 +54,13 @@ export async function createPhoneReservation(_prev: FormState, fd: FormData): Pr
   const d = parsed.data;
   const restaurantId = field(fd, 'restaurantId');
   const created = { id: '' };
-  // Con «Enviar confirmación por email», la app pone el id para poder calcular el enlace del cliente.
-  const identity = d.notifyCustomer ? newBookingIdentity() : null;
   const result = await runPanelAction(
     restaurantId,
     'reservations.manage',
-    async (supabase) => {
+    async (supabase, ctx) => {
+      // Con «Enviar confirmación por email» (solo con el restaurante publicado), la app pone el id para poder
+      // calcular el enlace del cliente.
+      const identity = d.notifyCustomer && ctx.restaurant.status === 'active' ? newBookingIdentity() : null;
       const config = await loadBookingConfig(supabase, restaurantId);
       const { data, error } = await supabase.rpc('create_panel_reservation', {
         p_restaurant_id: restaurantId,

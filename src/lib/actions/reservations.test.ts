@@ -25,8 +25,11 @@ const redirect = vi.fn();
 vi.mock('next/navigation', () => ({ redirect: (url: string) => redirect(url), unstable_rethrow: vi.fn() }));
 vi.mock('@/lib/auth/guards', () => ({ requirePermission: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+let restaurantStatus = 'active';
 vi.mock('./run', () => ({
-  runPanelAction: vi.fn(async (_r: string, _p: string, fn: (supabase: unknown) => unknown) => fn({ rpc, from: fromDb })),
+  runPanelAction: vi.fn(async (_r: string, _p: string, fn: (supabase: unknown, ctx: unknown) => unknown) =>
+    fn({ rpc, from: fromDb }, { restaurant: { status: restaurantStatus } }),
+  ),
 }));
 const config: BookingConfig = {
   timezone: 'Europe/Madrid',
@@ -42,7 +45,7 @@ const { loadBookingConfig } = await import('@/lib/reservations/data');
 const { requirePermission } = await import('@/lib/auth/guards');
 const { createClient } = await import('@/lib/supabase/server');
 const { runPanelAction } = await import('./run');
-const { changeReservationStatus, createPhoneReservation, createWalkIn, lookupCustomer, undoReservationStatus, updateReservation } = await import('./reservations');
+const { changeReservationStatus, createPhoneReservation, createWalkIn, lookupCustomer, retryEmail, undoReservationStatus, updateReservation } = await import('./reservations');
 
 function form(values: Record<string, string | string[]>): FormData {
   const fd = new FormData();
@@ -65,6 +68,7 @@ const phoneForm = {
 };
 
 beforeEach(() => {
+  restaurantStatus = 'active';
   after.mockClear();
   rpc.mockClear();
   current.mockClear();
@@ -82,7 +86,8 @@ it('todas las acciones pasan por runPanelAction con reservations.manage y sin in
   await createWalkIn({}, form({ restaurantId: R, partySize: '2', tableIds: [T1] }));
   await changeReservationStatus(R, ID, 'seated');
   await undoReservationStatus(R, ID);
-  expect(run).toHaveBeenCalledTimes(5);
+  await retryEmail(R, ID);
+  expect(run).toHaveBeenCalledTimes(6);
   for (const call of run.mock.calls) {
     expect(call[1]).toBe('reservations.manage');
     expect(call[3]).toEqual({ publicData: false });
@@ -123,6 +128,13 @@ describe('createPhoneReservation', () => {
     // Marcada pero sin email: no se avisa.
     await createPhoneReservation({}, form({ ...phoneForm, notifyCustomer: 'on' }));
     expect(rpc.mock.calls[1][1]).toMatchObject({ p_id: null, p_notify_customer: false, p_token_hash: null });
+  });
+
+  it('con el restaurante sin publicar, la casilla marcada no pide avisos', async () => {
+    restaurantStatus = 'draft';
+    await createPhoneReservation({}, form({ ...phoneForm, email: 'ana@example.com', notifyCustomer: 'on' }));
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_notify_customer: false, p_id: null, p_token_hash: null });
+    expect(after).not.toHaveBeenCalled();
   });
 
   it('mesas elegidas, forzar sin mesa y la madrugada de la cena', async () => {
@@ -219,11 +231,30 @@ describe('estados', () => {
   });
 
   it('reintentar un email fallido: retry_outbox con el restaurante y envío después', async () => {
-    const { retryEmail } = await import('./reservations');
     expect(await retryEmail(R, 'no-es-uuid')).toEqual({ error: mapDbError('INVALID_INPUT') });
     expect(await retryEmail(R, ID)).toEqual({ success: 'Lo intentamos de nuevo. Recarga en un momento para ver si ha salido.' });
     expect(rpc).toHaveBeenCalledWith('retry_outbox', { p_restaurant_id: R, p_id: ID });
     expect(after).toHaveBeenCalledOnce();
+  });
+
+  it('si la BD devuelve error, no se envía nada (estado, deshacer, modificar y reintentar)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fail = () => rpc.mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+    fail();
+    expect(await changeReservationStatus(R, ID, 'seated')).toHaveProperty('error');
+    fail();
+    expect(await undoReservationStatus(R, ID)).toHaveProperty('error');
+    fail();
+    expect(await updateReservation({}, form({ ...phoneForm, reservationId: ID, tableMode: 'keep', tableIds: [T1] }))).toHaveProperty('error');
+    fail();
+    expect(await retryEmail(R, ID)).toHaveProperty('error');
+    expect(after).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('un walk-in no envía emails', async () => {
+    await createWalkIn({}, form({ restaurantId: R, partySize: '2', tableIds: [T1] }));
+    expect(after).not.toHaveBeenCalled();
   });
 
   it('deshacer con la mesa ya ocupada o bloqueada explica que hay que crear una reserva nueva', async () => {
