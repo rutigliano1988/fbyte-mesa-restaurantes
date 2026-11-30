@@ -49,7 +49,11 @@ export default async function PrivacyPage({ params, searchParams }: Props) {
           {privacySections(r, locale).map((s) => (
             <section key={s.heading}>
               <h2 className="font-bold">{s.heading}</h2>
-              <p className="mt-1 leading-relaxed">{s.body}</p>
+              {s.body.split('\n').map((line) => (
+                <p key={line} className="mt-1 leading-relaxed">
+                  {line}
+                </p>
+              ))}
             </section>
           ))}
         </div>
