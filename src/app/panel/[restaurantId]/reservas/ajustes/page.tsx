@@ -7,6 +7,7 @@ import { requirePanelAccess } from '@/lib/auth/guards';
 import { compareTablesForDisplay } from '@/lib/reservations/availability';
 import { BOOKING_LIMITS } from '@/lib/reservations/codes';
 import { getBookingConfig } from '@/lib/reservations/data';
+import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Ajustes de reservas' };
 
@@ -14,6 +15,9 @@ export default async function BookingSettingsPage({ params }: { params: Promise<
   const { restaurantId } = await params;
   const ctx = await requirePanelAccess(restaurantId, 'settings.booking');
   const config = await getBookingConfig(restaurantId);
+  const supabase = await createClient();
+  const { data: restaurant } = await supabase.from('restaurants').select('contact_email').eq('id', restaurantId).maybeSingle();
+  const contactEmail = (restaurant as { contact_email: string | null } | null)?.contact_email ?? null;
   const readOnly = ctx.readOnly;
   const tables = [...config.tables].sort(compareTablesForDisplay);
 
@@ -22,7 +26,7 @@ export default async function BookingSettingsPage({ params }: { params: Promise<
       <ReservationsNav restaurantId={restaurantId} current="ajustes" canConfigure />
       <header>
         <h1 className="text-3xl font-extrabold tracking-tight">Ajustes de reservas</h1>
-        <p className="mt-1 text-muted">Tus zonas y mesas, cuánto dura una reserva y las reglas de la reserva online. El horario está en «Horario».</p>
+        <p className="mt-1 text-muted">Tus zonas y mesas, cuánto dura una reserva, la reserva online y los avisos por email. El horario está en «Horario».</p>
       </header>
 
       <SectionCard id="zonas" title="Zonas" intro={`Sala, terraza, reservado… Como mucho ${BOOKING_LIMITS.zones}. Se ordenan de menor a mayor.`}>
@@ -55,8 +59,8 @@ export default async function BookingSettingsPage({ params }: { params: Promise<
         {!readOnly && tables.length < BOOKING_LIMITS.tables && <NewTableForm restaurantId={restaurantId} zones={config.zones} />}
       </SectionCard>
 
-      <SectionCard id="duracion" title="Duración y reglas">
-        <BookingSettingsForm restaurantId={restaurantId} settings={config.settings} readOnly={readOnly} />
+      <SectionCard id="duracion" title="Duración, reserva online y avisos">
+        <BookingSettingsForm restaurantId={restaurantId} settings={config.settings} contactEmail={contactEmail} readOnly={readOnly} />
       </SectionCard>
     </div>
   );

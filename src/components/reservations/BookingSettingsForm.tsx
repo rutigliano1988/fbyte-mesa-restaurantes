@@ -5,8 +5,21 @@ import { RULE_ROWS } from '@/lib/reservations/validation';
 
 const durations = DURATION_OPTIONS.map((m) => ({ value: String(m), label: formatDuration(m) }));
 
-/** Duración por defecto, tramos por tamaño de grupo y reglas de la reserva online (se aplican en el Hito 4B). */
-export function BookingSettingsForm({ restaurantId, settings, readOnly }: { restaurantId: string; settings: BookingSettings; readOnly: boolean }) {
+/**
+ * Duración por defecto, tramos por tamaño de grupo, reserva online (interruptor y reglas) y avisos por email al
+ * restaurante. contactEmail: el email del local (si el de avisos se deja vacío, se usa ese).
+ */
+export function BookingSettingsForm({
+  restaurantId,
+  settings,
+  contactEmail,
+  readOnly,
+}: {
+  restaurantId: string;
+  settings: BookingSettings;
+  contactEmail: string | null;
+  readOnly: boolean;
+}) {
   return (
     <ActionForm action={saveBookingSettings} hidden={{ restaurantId }} readOnly={readOnly} submitLabel="Guardar ajustes">
       <FormSelect label="Duración de una reserva" name="defaultDuration" defaultValue={String(settings.defaultDurationMin)} options={durations} />
@@ -32,14 +45,43 @@ export function BookingSettingsForm({ restaurantId, settings, readOnly }: { rest
       </fieldset>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-bold">Reserva online</legend>
-        <p className="text-sm text-muted">Las guardamos ya; se aplicarán cuando actives la reserva desde tu web.</p>
+        <FormCheckbox name="onlineEnabled" label="Aceptar reservas desde tu web (botón «Reservar»)" defaultChecked={settings.onlineEnabled} />
+        <p className="text-sm text-muted">
+          Solo se ofrecen las mesas marcadas como «se reserva online». Si apagas la reserva online, los clientes pueden seguir cancelando con el enlace de su email.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Antelación mínima (minutos)" name="minAdvanceMin" type="number" min={0} max={10080} defaultValue={String(settings.minAdvanceMin)} />
           <FormField label="Hasta cuántos días antes" name="maxAdvanceDays" type="number" min={1} max={365} defaultValue={String(settings.maxAdvanceDays)} />
-          <FormField label="Máximo de personas online" name="maxOnlineParty" type="number" min={1} max={50} defaultValue={String(settings.maxOnlineParty)} />
-          <FormField label="Cancelar hasta (horas antes)" name="cancelLimitHours" type="number" min={0} max={168} defaultValue={String(settings.cancelLimitHours)} />
+          <FormField
+            label="Máximo de personas online"
+            name="maxOnlineParty"
+            type="number"
+            min={1}
+            max={50}
+            defaultValue={String(settings.maxOnlineParty)}
+            hint="Por encima, la web envía una solicitud sin mesa que confirmas tú."
+          />
+          <FormField
+            label="Cambiar o cancelar hasta (horas antes)"
+            name="cancelLimitHours"
+            type="number"
+            min={0}
+            max={168}
+            defaultValue={String(settings.cancelLimitHours)}
+          />
         </div>
         <FormCheckbox name="autoConfirm" label="Confirmar las reservas online sin revisarlas" defaultChecked={settings.autoConfirm} />
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-sm font-bold">Avisos por email al restaurante</legend>
+        <FormCheckbox name="notifyRestaurant" label="Avisarnos por email de las reservas, cambios y cancelaciones que hagan los clientes" defaultChecked={settings.notifyRestaurant} />
+        <FormField
+          label="Email para avisos de reservas (opcional)"
+          name="notificationEmail"
+          type="email"
+          defaultValue={settings.notificationEmail ?? ''}
+          hint={contactEmail ? `Si lo dejas vacío, usamos el del local: ${contactEmail}.` : 'Si lo dejas vacío, usamos el email del local (ahora no tienes ninguno).'}
+        />
       </fieldset>
     </ActionForm>
   );

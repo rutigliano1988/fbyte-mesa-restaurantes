@@ -84,6 +84,9 @@ export function readSettingsForm(fd: FormData): Record<string, string> {
     'maxOnlineParty',
     'cancelLimitHours',
     'autoConfirm',
+    'onlineEnabled',
+    'notifyRestaurant',
+    'notificationEmail',
     ...RULE_ROWS.flatMap((n) => [`rule${n}_min`, `rule${n}_max`, `rule${n}_duration`]),
   ];
   return formStrings(fd, keys);
@@ -123,7 +126,11 @@ export const bookingSettingsSchema = z
     }
     const clash = overlappingRules(rules);
     if (clash) issue(`rule${rules[clash[1]].row}_min`, `Se solapa con el tramo ${rules[clash[0]].row}.`);
-    if (defaultDuration === null || minAdvanceMin === null || maxAdvanceDays === null || maxOnlineParty === null || cancelLimitHours === null || clash) {
+    // Vacío = el email del local.
+    const notificationEmail = (v.notificationEmail ?? '').trim().toLowerCase();
+    const badEmail = notificationEmail !== '' && (notificationEmail.length > 254 || !z.email().safeParse(notificationEmail).success);
+    if (badEmail) issue('notificationEmail', 'Ese email no parece correcto.');
+    if (defaultDuration === null || minAdvanceMin === null || maxAdvanceDays === null || maxOnlineParty === null || cancelLimitHours === null || clash || badEmail) {
       return z.NEVER;
     }
     return {
@@ -134,6 +141,9 @@ export const bookingSettingsSchema = z
       maxOnlineParty,
       cancelLimitHours,
       autoConfirm: v.autoConfirm === 'on',
+      onlineEnabled: v.onlineEnabled === 'on',
+      notifyRestaurant: v.notifyRestaurant === 'on',
+      notificationEmail: notificationEmail === '' ? null : notificationEmail,
     };
   });
 

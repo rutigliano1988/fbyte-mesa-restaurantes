@@ -7,7 +7,8 @@ import { bookingSettingsSchema, readSettingsForm, TABLE_FORM_FIELDS, tableFormSc
 import { uuidSchema } from '@/lib/validation/schemas';
 import { runPanelAction, type SupabaseServerClient } from './run';
 
-// Nada de esto sale en la web pública: solo se refresca el panel.
+// Zonas: solo se refresca el panel. Mesas y ajustes sí tocan la web (el botón «Reservar» depende de la reserva
+// online y de que haya mesas online): esas acciones invalidan también la mini-web.
 const PANEL_ONLY = { publicData: false };
 const isUuid = (value: unknown): value is string => typeof value === 'string' && uuidSchema.safeParse(value).success;
 
@@ -108,7 +109,6 @@ export async function createTable(_prev: FormState, fd: FormData): Promise<FormS
       });
       return error ? { error: dbError('createTable', error) } : { success: `Mesa ${t.name} creada.` };
     },
-    PANEL_ONLY,
   );
 }
 
@@ -141,7 +141,6 @@ export async function updateTable(_prev: FormState, fd: FormData): Promise<FormS
         },
         'Mesa guardada.',
       ),
-    PANEL_ONLY,
   );
 }
 
@@ -151,7 +150,7 @@ export async function deleteTable(_prev: FormState, fd: FormData): Promise<FormS
   const tableId = field(fd, 'tableId');
   if (!isUuid(tableId)) return { error: mapDbError(undefined) };
   const restaurantId = field(fd, 'restaurantId');
-  return runPanelAction(restaurantId, 'settings.booking', (supabase) => changeOne(supabase, 'deleteTable', 'tables', tableId, restaurantId, null, 'Mesa borrada.'), PANEL_ONLY);
+  return runPanelAction(restaurantId, 'settings.booking', (supabase) => changeOne(supabase, 'deleteTable', 'tables', tableId, restaurantId, null, 'Mesa borrada.'));
 }
 
 // Duración y reglas -----------------------------------------------------------------------------------------
@@ -168,6 +167,9 @@ export async function saveBookingSettings(_prev: FormState, fd: FormData): Promi
     max_online_party: s.maxOnlineParty,
     cancel_limit_hours: s.cancelLimitHours,
     auto_confirm: s.autoConfirm,
+    online_enabled: s.onlineEnabled,
+    notify_restaurant: s.notifyRestaurant,
+    notification_email: s.notificationEmail,
   };
   return runPanelAction(
     restaurantId,
@@ -182,6 +184,5 @@ export async function saveBookingSettings(_prev: FormState, fd: FormData): Promi
       }
       return { success: 'Ajustes guardados.' };
     },
-    PANEL_ONLY,
   );
 }

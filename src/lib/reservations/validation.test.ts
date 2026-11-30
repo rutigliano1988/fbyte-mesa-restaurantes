@@ -48,6 +48,9 @@ describe('ajustes de reserva', () => {
     maxOnlineParty: '8',
     cancelLimitHours: '2',
     autoConfirm: 'on',
+    onlineEnabled: 'on',
+    notifyRestaurant: '',
+    notificationEmail: '',
   };
 
   it('tramos rellenos, filas vacías fuera', () => {
@@ -64,7 +67,15 @@ describe('ajustes de reserva', () => {
       maxOnlineParty: 8,
       cancelLimitHours: 2,
       autoConfirm: true,
+      onlineEnabled: true,
+      notifyRestaurant: false,
+      notificationEmail: null,
     });
+  });
+
+  it('email para avisos: vacío = el del local; si se escribe, en minúsculas y válido', () => {
+    expect(bookingSettingsSchema.parse({ ...base, notificationEmail: ' Avisos@LaTaberna.es ' })).toMatchObject({ notificationEmail: 'avisos@lataberna.es' });
+    expect(errors(bookingSettingsSchema, { ...base, notificationEmail: 'sin-arroba' })).toEqual({ notificationEmail: 'Ese email no parece correcto.' });
   });
 
   it('errores junto a cada campo: duración, tramos al revés o solapados y reglas', () => {
