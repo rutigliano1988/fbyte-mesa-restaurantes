@@ -170,7 +170,7 @@ begin
    where x.status = 'seated' and x.ends_at < now() - interval '2 hours';
   get diagnostics v_completed = row_count;
 
-  delete from public.rate_limits l where l.window_start < now() - interval '1 day';
+  delete from public.rate_limits l where l.window_start <= now() - interval '23 hours';
   get diagnostics v_purged = row_count;
 
   if to_regnamespace('net') is not null and to_regclass('vault.decrypted_secrets') is not null then

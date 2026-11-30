@@ -347,11 +347,12 @@ describe('run_hourly_jobs', () => {
       expect(await outboxKinds(c, old.id)).toEqual([]);
     }));
 
-  it('borra los intentos de más de un día', () =>
+  it('borra los intentos de hace 23 h o más (con la tarea cada hora, ninguna huella dura más de 24 h); los de 22 h, no', () =>
     tx(async (c) => {
-      await c.query("insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3), ('nueva', now(), 1)");
-      expect(await run(c)).toMatchObject({ purged: 1 });
-      expect((await c.query('select key from public.rate_limits')).rows).toEqual([{ key: 'nueva' }]);
+      await c.query(`insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3),
+                       ('23h', now() - interval '23 hours', 2), ('22h', now() - interval '22 hours', 2), ('nueva', now(), 1)`);
+      expect(await run(c)).toMatchObject({ purged: 2 });
+      expect((await c.query('select key from public.rate_limits order by key collate "C"')).rows).toEqual([{ key: '22h' }, { key: 'nueva' }]);
     }));
 
   it('con pg_net y los secretos de Vault avisa a la app; sin secretos, no', () =>
