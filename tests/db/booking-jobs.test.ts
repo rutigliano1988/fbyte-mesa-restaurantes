@@ -234,7 +234,7 @@ describe('outbox_email_data', () => {
     tx(async (c) => {
       const { a, reservationId } = await setup(c);
       const ids: Record<string, string> = {};
-      for (const kind of ['customer_pending', 'customer_confirmed', 'customer_modified', 'customer_cancelled', 'customer_rejected']) {
+      for (const kind of ['customer_pending', 'customer_confirmed', 'customer_modified']) {
         ids[kind] = (await c.query('insert into public.email_outbox (restaurant_id, reservation_id, kind) values ($1, $2, $3) returning id', [a, reservationId, kind])).rows[0].id;
       }
       for (const status of ['pending', 'confirmed', 'seated']) {
@@ -243,11 +243,59 @@ describe('outbox_email_data', () => {
       }
       for (const status of ['completed', 'cancelled_customer', 'cancelled_restaurant', 'rejected', 'no_show']) {
         await c.query('update public.reservations set status = $2 where id = $1', [reservationId, status]);
-        for (const kind of ['customer_pending', 'customer_confirmed', 'customer_modified']) expect((await data(c, ids[kind])).skip).toBe('NOT_ACTIVE');
-        // La cancelación y el rechazo se envían precisamente cuando la reserva ya no está viva.
-        expect((await data(c, ids.customer_cancelled)).skip).toBeNull();
-        expect((await data(c, ids.customer_rejected)).skip).toBeNull();
+        for (const id of Object.values(ids)) expect((await data(c, id)).skip).toBe('NOT_ACTIVE');
       }
+    }));
+
+  it('cancelación y rechazo: solo mientras la reserva siga cancelada o rechazada; si no, STALE', () =>
+    tx(async (c) => {
+      const { a, reservationId } = await setup(c);
+      const ids: Record<string, string> = {};
+      for (const kind of ['customer_cancelled', 'restaurant_cancelled', 'customer_rejected']) {
+        ids[kind] = (await c.query('insert into public.email_outbox (restaurant_id, reservation_id, kind) values ($1, $2, $3) returning id', [a, reservationId, kind])).rows[0].id;
+      }
+      const expected: Record<string, Record<string, string | null>> = {
+        pending: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: 'STALE' },
+        confirmed: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: 'STALE' },
+        seated: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: 'STALE' },
+        completed: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: 'STALE' },
+        no_show: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: 'STALE' },
+        cancelled_customer: { customer_cancelled: null, restaurant_cancelled: null, customer_rejected: 'STALE' },
+        cancelled_restaurant: { customer_cancelled: null, restaurant_cancelled: null, customer_rejected: 'STALE' },
+        rejected: { customer_cancelled: 'STALE', restaurant_cancelled: 'STALE', customer_rejected: null },
+      };
+      for (const [status, skips] of Object.entries(expected)) {
+        await c.query('update public.reservations set status = $2 where id = $1', [reservationId, status]);
+        for (const [kind, skip] of Object.entries(skips)) expect((await data(c, ids[kind])).skip, `${status} ${kind}`).toBe(skip);
+      }
+    }));
+
+  it('cancelar y deshacer antes de que salga el aviso: el de cancelación se descarta (STALE) y el de confirmación sigue', () =>
+    tx(async (c) => {
+      const { a, reservationId, outboxId } = await setup(c);
+      const staff = await createUser(c, 'sala@example.com');
+      await addMember(c, a, staff.id, 'staff');
+      // El de la confirmación ya salió.
+      await c.query("update public.email_outbox set status = 'sent' where id = $1", [outboxId]);
+      await as(c, staff);
+      await c.query("select public.set_reservation_status($1, $2, 'cancelled_restaurant')", [a, reservationId]);
+      await c.query('select public.undo_reservation_status($1, $2)', [a, reservationId]);
+      await asSuperuser(c);
+      const pending = (
+        await c.query<{ id: string; kind: string }>("select id, kind::text from public.email_outbox where reservation_id = $1 and status = 'pending' order by created_at, kind", [reservationId])
+      ).rows;
+      expect(pending.map((r) => r.kind)).toEqual(['customer_cancelled', 'customer_confirmed']);
+      const [cancelled, confirmed] = pending;
+      expect((await data(c, cancelled.id)).skip).toBe('STALE');
+      expect((await data(c, confirmed.id)).skip).toBeNull();
+      // El rechazo deshecho, igual.
+      await c.query("update public.reservations set status = 'pending' where id = $1", [reservationId]);
+      await as(c, staff);
+      await c.query("select public.set_reservation_status($1, $2, 'rejected')", [a, reservationId]);
+      await c.query('select public.undo_reservation_status($1, $2)', [a, reservationId]);
+      await asSuperuser(c);
+      const rejected = (await c.query<{ id: string }>("select id from public.email_outbox where reservation_id = $1 and kind = 'customer_rejected'", [reservationId])).rows[0].id;
+      expect((await data(c, rejected)).skip).toBe('STALE');
     }));
 
   it('motivos para no enviar: sin avisos, recordatorio de una que ya no está confirmada, restaurante no activo', () =>

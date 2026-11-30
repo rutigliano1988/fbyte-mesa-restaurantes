@@ -107,6 +107,10 @@ begin
     when o.kind = 'customer_reminder' and v.status <> 'confirmed' then 'NOT_CONFIRMED'
     when o.kind in ('customer_pending', 'customer_confirmed', 'customer_modified')
          and v.status not in ('pending', 'confirmed', 'seated') then 'NOT_ACTIVE'
+    -- Deshecha antes de que saliera el aviso: ya no es verdad.
+    when o.kind in ('customer_cancelled', 'restaurant_cancelled')
+         and v.status not in ('cancelled_customer', 'cancelled_restaurant') then 'STALE'
+    when o.kind = 'customer_rejected' and v.status <> 'rejected' then 'STALE'
   end;
   return jsonb_build_object(
     'kind', o.kind,
