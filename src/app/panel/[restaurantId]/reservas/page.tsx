@@ -9,10 +9,11 @@ import { Notice } from '@/components/ui/Notice';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { requirePanelAccess } from '@/lib/auth/guards';
 import { can } from '@/lib/permissions';
-import { getBookingConfig, getBookingDay } from '@/lib/reservations/data';
+import { getBookingConfig, getBookingDay, getUpcomingPendingStarts } from '@/lib/reservations/data';
 import { currentServiceDate, groupByService, servicesForDate, summarize, unassignedByTime } from '@/lib/reservations/day';
+import { pendingDays } from '@/lib/reservations/pending';
 import type { PanelReservation } from '@/lib/reservations/rows';
-import { addDays, dateParam, formatTime, serviceDayWindow } from '@/lib/reservations/time';
+import { addDays, dateParam, formatDayEs, formatTime, serviceDayWindow } from '@/lib/reservations/time';
 import { formatRange } from '@/lib/schedule';
 
 export const metadata: Metadata = { title: 'Reservas' };
@@ -46,7 +47,7 @@ export default async function ReservationsDayPage({
   const tz = config.timezone;
   const today = currentServiceDate(config);
   const date = dateParam(sp.fecha, today);
-  const day = await getBookingDay(restaurantId, date, tz);
+  const [day, pendingStarts] = await Promise.all([getBookingDay(restaurantId, date, tz), getUpcomingPendingStarts(restaurantId)]);
   const services = servicesForDate(date, config.services, config.exceptions);
   const { groups, outside } = groupByService(
     day.reservations,
@@ -56,8 +57,11 @@ export default async function ReservationsDayPage({
     servicesForDate(addDays(date, -1), config.services, config.exceptions),
   );
   const ofTheDay = [...groups.flatMap((g) => g.items), ...outside];
-  const unassigned = unassignedByTime(ofTheDay);
-  const withTable = (items: PanelReservation[]) => items.filter((r) => !unassigned.includes(r));
+  // Arriba, las pendientes de confirmar (online y solicitudes de grupo); no se repiten más abajo.
+  const pending = ofTheDay.filter((r) => r.status === 'pending').sort((a, b) => a.startMs - b.startMs);
+  const unassigned = unassignedByTime(ofTheDay).filter((r) => r.status !== 'pending');
+  const withTable = (items: PanelReservation[]) => items.filter((r) => r.status !== 'pending' && !unassigned.includes(r));
+  const otherPending = pendingDays(pendingStarts, config, date);
   const tableNames = new Map(config.tables.map((t) => [t.id, t.name]));
   const canConfigure = can(ctx.role, 'settings.booking');
   const readOnly = ctx.readOnly;
@@ -100,6 +104,27 @@ export default async function ReservationsDayPage({
             'Pide a tu encargado que cree las mesas'
           )}{' '}
           para asignarlas a las reservas.
+        </Notice>
+      )}
+
+      {pending.length > 0 && (
+        <SectionCard title="Pendientes de confirmar" intro="Reservas online por confirmar y solicitudes de grupo. Ábrelas para asignar mesa antes de confirmar.">
+          <ul className="flex flex-col gap-3">{pending.map(item)}</ul>
+        </SectionCard>
+      )}
+
+      {otherPending.length > 0 && (
+        <Notice tone="info">
+          También tienes pendientes de confirmar:{' '}
+          {otherPending.map(([d, n], i) => (
+            <span key={d}>
+              {i > 0 && ', '}
+              <Link href={`${base}?fecha=${d}`} className="font-bold text-navy underline">
+                {formatDayEs(d)} ({n})
+              </Link>
+            </span>
+          ))}
+          .
         </Notice>
       )}
 

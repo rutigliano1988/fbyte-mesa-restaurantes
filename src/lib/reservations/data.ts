@@ -114,3 +114,21 @@ export async function countTables(restaurantId: string): Promise<number> {
   if (error) throw new Error(`tables: ${error.message}`);
   return count ?? 0;
 }
+
+
+// Hito 4B -------------------------------------------------------------------------------------------------------
+
+/** Inicios de las reservas pendientes de confirmar de ahora en adelante (para «También tienes pendientes…»). */
+export async function getUpcomingPendingStarts(restaurantId: string): Promise<number[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('reservations')
+    .select('starts_at')
+    .eq('restaurant_id', restaurantId)
+    .eq('status', 'pending')
+    .gte('starts_at', new Date().toISOString())
+    .order('starts_at')
+    .limit(200);
+  if (error) throw new Error(`reservations: ${error.message}`);
+  return ((data ?? []) as { starts_at: string }[]).map((r) => Date.parse(r.starts_at));
+}
