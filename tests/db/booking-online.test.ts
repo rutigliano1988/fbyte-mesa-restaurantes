@@ -180,6 +180,8 @@ describe('reglas de encolado (función pura)', () => {
     ['cierre automático', ['UPDATE', 'seated', 'completed', false, 'online', 'system', false], []],
     ['cambiar la hora de una que ya está en mesa', ['UPDATE', 'seated', 'seated', true, 'phone', 'staff', false], []],
     ['activar los avisos en una confirmada', ['UPDATE', 'confirmed', 'confirmed', false, 'phone', 'staff', true], ['customer_confirmed']],
+    ['activar los avisos y cambiar la hora de una confirmada', ['UPDATE', 'confirmed', 'confirmed', true, 'phone', 'staff', true], ['customer_confirmed']],
+    ['activar los avisos y cambiar la hora de una pendiente', ['UPDATE', 'pending', 'pending', true, 'phone', 'staff', true], ['customer_pending']],
     ['solo cambian notas o mesas', ['UPDATE', 'confirmed', 'confirmed', false, 'phone', 'staff', false], []],
   ];
   for (const [name, args, expected] of cases) {

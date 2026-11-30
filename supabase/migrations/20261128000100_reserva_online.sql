@@ -99,6 +99,11 @@ begin
     return '{}';
   end if;
   if coalesce(p_moved, false) and p_old_status in ('pending', 'confirmed') and p_new_status in ('pending', 'confirmed') then
+    -- Si a la vez se activan los avisos, el cliente aún no sabe nada de la reserva: primero, la de su estado.
+    if coalesce(p_notify_switched_on, false) then
+      return (case when p_new_status = 'pending' then '{customer_pending}'::text[] else '{customer_confirmed}'::text[] end
+          || case when v_customer then '{restaurant_modified}'::text[] else '{}'::text[] end)::public.email_kind[];
+    end if;
     return case when v_customer then '{customer_modified,restaurant_modified}' else '{customer_modified}' end::public.email_kind[];
   end if;
   if p_old_status is distinct from p_new_status then

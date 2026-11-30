@@ -50,6 +50,11 @@ export function emailKindsFor(input: {
     return [];
   }
   if (input.moved && oldStatus && ACTIVE.includes(oldStatus) && ACTIVE.includes(newStatus)) {
+    // Si a la vez se activan los avisos, el cliente aún no sabe nada de la reserva: primero, la de su estado.
+    if (input.notifySwitchedOn) {
+      const first: EmailKind = newStatus === 'pending' ? 'customer_pending' : 'customer_confirmed';
+      return byCustomer ? [first, 'restaurant_modified'] : [first];
+    }
     return byCustomer ? ['customer_modified', 'restaurant_modified'] : ['customer_modified'];
   }
   if (oldStatus !== newStatus) {

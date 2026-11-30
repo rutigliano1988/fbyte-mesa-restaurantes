@@ -24,6 +24,17 @@ describe('reglas de encolado (espejo de la BD)', () => {
     expect(emailKindsFor({ ...base, oldStatus: 'confirmed', newStatus: 'confirmed' })).toEqual([]);
   });
 
+  it('si se activan los avisos a la vez que cambia la hora, el primer email es el del estado, no el del cambio', () => {
+    expect(emailKindsFor({ ...base, oldStatus: 'confirmed', newStatus: 'confirmed', moved: true, notifySwitchedOn: true })).toEqual(['customer_confirmed']);
+    expect(emailKindsFor({ ...base, oldStatus: 'pending', newStatus: 'pending', moved: true, notifySwitchedOn: true })).toEqual(['customer_pending']);
+    expect(emailKindsFor({ ...base, oldStatus: 'pending', newStatus: 'confirmed', moved: true, notifySwitchedOn: true })).toEqual(['customer_confirmed']);
+    // El aviso al restaurante de un cambio del comensal no se pierde.
+    expect(emailKindsFor({ ...base, oldStatus: 'confirmed', newStatus: 'pending', moved: true, actor: 'customer', notifySwitchedOn: true })).toEqual([
+      'customer_pending',
+      'restaurant_modified',
+    ]);
+  });
+
   it('etiquetas y avisos en castellano para todos los tipos', () => {
     for (const kind of EMAIL_KINDS) {
       expect(EMAIL_KIND_LABELS_ES[kind].trim()).not.toBe('');
