@@ -2846,11 +2846,12 @@ describe('run_hourly_jobs', () => {
       expect(await outboxKinds(c, old.id)).toEqual([]);
     }));
 
-  it('borra los intentos de más de un día', () =>
+  it('borra los intentos de hace 23 h o más (con la tarea cada hora, ninguna huella dura más de 24 h); los de 22 h, no', () =>
     tx(async (c) => {
-      await c.query("insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3), ('nueva', now(), 1)");
-      expect(await run(c)).toMatchObject({ purged: 1 });
-      expect((await c.query('select key from public.rate_limits')).rows).toEqual([{ key: 'nueva' }]);
+      await c.query(`insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3),
+                       ('23h', now() - interval '23 hours', 2), ('22h', now() - interval '22 hours', 2), ('nueva', now(), 1)`);
+      expect(await run(c)).toMatchObject({ purged: 2 });
+      expect((await c.query('select key from public.rate_limits order by key collate "C"')).rows).toEqual([{ key: '22h' }, { key: 'nueva' }]);
     }));
 
   it('con pg_net y los secretos de Vault avisa a la app; sin secretos, no', () =>
@@ -3152,7 +3153,7 @@ begin
    where x.status = 'seated' and x.ends_at < now() - interval '2 hours';
   get diagnostics v_completed = row_count;
 
-  delete from public.rate_limits l where l.window_start < now() - interval '1 day';
+  delete from public.rate_limits l where l.window_start <= now() - interval '23 hours';
   get diagnostics v_purged = row_count;
 
   if to_regnamespace('net') is not null and to_regclass('vault.decrypted_secrets') is not null then
@@ -11737,7 +11738,9 @@ Hazla en producción (o en una vista previa con claves reales), con un restauran
 16. **Caso límite conocido**: si el refresco tras cancelar se queda en «Has hecho demasiados intentos…» (límite de intentos del enlace agotado), la página cambia entera y el aviso «Reserva cancelada…» se pierde; la reserva sí queda cancelada (compruébalo en el panel y en el email). El email de cancelación también lo confirma.
 17. **Token en los logs de Vercel**: el enlace del comensal lleva el token en la URL, así que aparece en los logs de peticiones de Vercel. Se acepta (solo lo ve quien administra el proyecto) y esos logs no se comparten ni se exportan a terceros.
 18. La anonimización automática a los 3 años (Hito 5) debe existir antes de vender el producto: la política de privacidad la promete.
-19. Comprobar con el abogado si Cloudflare actúa en Turnstile solo como encargado.
+19. Comprobar con el abogado si Cloudflare actúa en Turnstile solo como encargado. Supabase guarda los datos en la UE (Fráncfort); la política no dice nada de su soporte: el abogado decide si hay que mencionarlo (ver el punto 21).
+20. Antes de enviar comunicaciones comerciales (Hito 5): el panel debe poder quitar marketing_opt_in, cada envío debe llevar enlace de baja (art. 21.2 LSSI) y se añade ese enlace a la política.
+21. Confirmar con el abogado el plazo real de los registros de Vercel, el derecho de oposición, la primera capa del formulario (privacyInfo) y si el soporte de Supabase supone transferencia.
 
 ## Publicación (lo hace el controlador, cada paso que toca producción con confirmación del usuario)
 

@@ -52,6 +52,7 @@
     - Encola `customer_reminder` para reservas `confirmed` con `notify_customer` que empiezan entre 23 y 25 h después, creadas hace más de 6 h, sin recordatorio previo.
     - Pasa a `completed` las `seated` con `ends_at < now() − 2 h` (actor `system`).
     - Borra los `rate_limits` de más de un día.
+    - Corrección (30/11): borra los de hace 23 h o más, para que, con la tarea cada hora, ninguna huella de IP dure más de 24 h (lo promete la política de privacidad).
     - Llama con `pg_net` a `POST <site>/api/cron/hourly` con `Authorization: Bearer <CRON_SECRET>`, leyendo la URL y la clave de Vault (`mesa_site_url`, `mesa_cron_secret`).
     - La migración activa `pg_cron` y `pg_net` y programa el job **solo si las extensiones están disponibles** (el PG local de pruebas no las tiene); los secretos de Vault se crean al publicar.
 
@@ -82,6 +83,7 @@
     - Derechos y reclamación ante la AEPD.
     - Enlazada desde el pie de la mini-web, junto al aviso legal.
     - Corrección (30/11): la política incluye también la seguridad del formulario (Turnstile y huella de la IP, 24 h, interés legítimo), el historial de la ficha de cliente (interés legítimo), el carácter obligatorio de los datos, las transferencias con su garantía y cómo retirar el consentimiento. Por decisión del usuario, la pista de las notas ya no menciona las alergias (datos de salud): se tratan en persona con el personal.
+    - Corrección (30/11, segunda revisión): sin enlace de baja (la app aún no envía comunicaciones comerciales: se retira el consentimiento escribiendo al restaurante); la huella de la IP no permite sacar la IP y se borra en un plazo máximo de 24 h (decisión 29); se dice que Turnstile comprueba el navegador y la IP y que Vercel registra la IP unos días; oposición aparte; sin decisiones automatizadas; Supabase en la UE (Fráncfort).
 38. **Botón «Reservar»** en la mini-web (destacado, junto a «Ver carta») y en la cabecera de la carta, si la reserva online está activada y hay al menos una mesa online. El JSON-LD `Restaurant` añade `acceptsReservations` con la URL de reservar.
 39. **Errores** (voz neutra de páginas públicas, en el idioma del comensal):
     - Hora ocupada: «Vaya, esa hora se acaba de ocupar. Te enseño las más cercanas».
