@@ -62,9 +62,9 @@ describe('deliverOutbox', () => {
         replyTo: 'hola@lataberna.es',
       }),
     );
-    const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments;
+    const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: Buffer }[] }])[0].attachments;
     // Las líneas del .ics van plegadas a 75 octetos.
-    expect(attachments[0].content.replace(/\r\n /g, '')).toContain(`https://mesa.test/la-taberna/reserva/${token}?lang=en`);
+    expect(attachments[0].content.toString('utf8').replace(/\r\n /g, '')).toContain(`https://mesa.test/la-taberna/reserva/${token}?lang=en`);
     expect(calls.at(-1)).toEqual({ fn: 'finish_outbox', args: { p_id: 'o1', p_ok: true, p_provider_id: 'em_1', p_error: null, p_attempts: 1 } });
   });
 
@@ -73,8 +73,8 @@ describe('deliverOutbox', () => {
     const { admin } = fakeAdmin([row('o1', 'customer_confirmed', 1)], { o1: withHash('b'.repeat(64)) });
     const send = vi.fn(async () => ({ ok: true as const }));
     await deliverOutbox({ admin, send });
-    const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments;
-    expect(attachments[0].content.replace(/\r\n /g, '')).not.toContain('/reserva/');
+    const attachments = (send.mock.calls[0] as unknown as [{ attachments: { content: Buffer }[] }])[0].attachments;
+    expect(attachments[0].content.toString('utf8').replace(/\r\n /g, '')).not.toContain('/reserva/');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -126,7 +126,7 @@ describe('deliverOutbox', () => {
       const send = vi.fn(async () => ({ ok: true as const }));
       await deliverOutbox({ admin, send });
       vi.useRealTimers();
-      contents.push((send.mock.calls[0] as unknown as [{ attachments: { content: string }[] }])[0].attachments[0].content);
+      contents.push((send.mock.calls[0] as unknown as [{ attachments: { content: Buffer }[] }])[0].attachments[0].content.toString('utf8'));
     }
     expect(contents[1]).toBe(contents[0]);
     expect(contents[0]).toContain('DTSTAMP:20300601T083000Z');

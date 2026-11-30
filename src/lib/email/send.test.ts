@@ -67,12 +67,17 @@ it('remitente, adjuntos y clave de idempotencia; un rechazo devuelve el código,
   vi.stubEnv('RESEND_API_KEY', 're_123');
   sendMock.mockResolvedValueOnce({ data: { id: 'em_2' }, error: null });
   const { sendEmail } = await import('./send');
-  const attachments = [{ filename: 'reserva.ics', content: 'BEGIN:VCALENDAR', contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }];
+  const attachments = [{ filename: 'reserva.ics', content: Buffer.from('BEGIN:VCALENDAR\r\n', 'utf8'), contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }];
   await sendEmail({ ...input, from: '"La Taberna vía Mesa" <reservas@fbytesolutions.com>', attachments, idempotencyKey: 'outbox/1' });
   expect(sendMock).toHaveBeenCalledWith(
     expect.objectContaining({ from: '"La Taberna vía Mesa" <reservas@fbytesolutions.com>', attachments }),
     { idempotencyKey: 'outbox/1' },
   );
+  // Resend manda un string tal cual y su API lo lee como base64: al SDK le llega un Buffer (que él codifica).
+  const sentContent: unknown = sendMock.mock.calls[0][0].attachments[0].content;
+  expect(typeof sentContent).not.toBe('string');
+  expect(Buffer.isBuffer(sentContent)).toBe(true);
+  expect(Buffer.from((sentContent as Buffer).toString('base64'), 'base64').toString('utf8').startsWith('BEGIN:VCALENDAR')).toBe(true);
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   sendMock.mockResolvedValueOnce({ data: null, error: { name: 'validation_error', message: 'Invalid `to` field: pepe@example.com' } });
   expect(await sendEmail({ ...input, idempotencyKey: 'outbox/2' })).toEqual({ ok: false, error: 'validation_error' });

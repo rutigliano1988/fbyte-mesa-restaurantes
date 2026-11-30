@@ -49,17 +49,21 @@ export function buildOutboxEmail(
         {
           filename: 'reserva.ics',
           contentType: 'text/calendar; charset=utf-8; method=PUBLISH',
-          content: buildIcs({
-            uid: v.id,
-            startMs: v.startMs,
-            endMs: v.endMs,
-            nowMs: ctx.nowMs,
-            sequence: icsSequence(v.updatedMs),
-            summary: m.emails.icsTitle(r.name),
-            location: address,
-            description: ctx.manageUrl ? `${m.emails.manage}: ${ctx.manageUrl}` : null,
-            url: ctx.manageUrl,
-          }),
+          // En bytes: un string llegaría a Resend sin codificar y su API lo leería como base64.
+          content: Buffer.from(
+            buildIcs({
+              uid: v.id,
+              startMs: v.startMs,
+              endMs: v.endMs,
+              nowMs: ctx.nowMs,
+              sequence: icsSequence(v.updatedMs),
+              summary: m.emails.icsTitle(r.name),
+              location: address,
+              description: ctx.manageUrl ? `${m.emails.manage}: ${ctx.manageUrl}` : null,
+              url: ctx.manageUrl,
+            }),
+            'utf8',
+          ),
         },
       ]
     : undefined;

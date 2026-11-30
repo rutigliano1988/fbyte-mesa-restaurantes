@@ -13,7 +13,11 @@ export type SendResult = { ok: true; id?: string; duplicate?: true } | { ok: fal
 /** Errores de Resend con código propio (se reintentan como cualquier fallo, pero se distinguen en la cola). */
 const OWN_CODES: Record<string, string> = { concurrent_idempotent_requests: 'CONCURRENT', rate_limit_exceeded: 'RATE_LIMIT' };
 
-export type EmailAttachment = { filename: string; content: string; contentType: string };
+/**
+ * content va en bytes: Resend solo codifica en base64 los Buffer; un string lo manda tal cual y su API lo lee como
+ * base64 (adjunto roto o invalid_attachment).
+ */
+export type EmailAttachment = { filename: string; content: Buffer; contentType: string };
 
 export async function sendEmail(input: {
   to: string;
