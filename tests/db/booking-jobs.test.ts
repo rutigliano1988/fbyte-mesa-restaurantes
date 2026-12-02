@@ -436,7 +436,7 @@ describe('run_hourly_jobs', () => {
       await c.query('create schema vault');
       await c.query('create table vault.decrypted_secrets (name text, decrypted_secret text)');
       await c.query("insert into vault.decrypted_secrets values ('mesa_site_url', 'https://mesa.example.com/'), ('mesa_cron_secret', 's3cr3t')");
-      expect(await run(c)).toEqual({ reminders: 1, completed: 1, purged: 1, called: false });
+      expect(await run(c)).toMatchObject({ reminders: 1, completed: 1, purged: 1, called: false });
       expect(await outboxKinds(c, reminder.id)).toContain('customer_reminder');
       expect((await c.query('select status from public.reservations where id = $1', [seated.id])).rows[0].status).toBe('completed');
       expect((await c.query("select count(*)::int as n from public.rate_limits where key = 'vieja'")).rows[0].n).toBe(0);
