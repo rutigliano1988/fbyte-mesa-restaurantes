@@ -4,15 +4,18 @@ import { notFound } from 'next/navigation';
 import { CustomerTagList } from '@/components/customers/CustomerBadges';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { CustomersNav } from '@/components/customers/CustomersNav';
+import { EraseCustomer } from '@/components/customers/EraseCustomer';
 import { MarketingConsent } from '@/components/customers/MarketingConsent';
 import { ReservationStatusBadge } from '@/components/reservations/ReservationStatusBadge';
+import { buttonClass } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { requirePanelAccess } from '@/lib/auth/guards';
-import { getCustomer, getCustomerReservations, getRestaurantFacts, HISTORY_LIMIT } from '@/lib/customers/data';
-import { dateInZone, dateTimeInZone } from '@/lib/customers/format';
+import { getActiveReservations, getCustomer, getCustomerReservations, getRestaurantFacts, HISTORY_LIMIT } from '@/lib/customers/data';
+import { dateInZone, dateTimeInZone, plural } from '@/lib/customers/format';
+import { upcomingBlockers } from '@/lib/customers/rows';
 import { can } from '@/lib/permissions';
-import { SOURCE_LABELS_ES } from '@/lib/reservations/codes';
+import { SOURCE_LABELS_ES, STATUS_LABELS_ES } from '@/lib/reservations/codes';
 import { formatPhoneDisplay } from '@/lib/reservations/phone';
 import { uuidSchema } from '@/lib/validation/schemas';
 
@@ -33,13 +36,22 @@ export default async function CustomerPage({
   if (!uuidSchema.safeParse(customerId).success) notFound();
   const customer = await getCustomer(restaurantId, customerId);
   if (!customer) notFound();
-  const [history, facts] = await Promise.all([getCustomerReservations(restaurantId, customerId), getRestaurantFacts(restaurantId)]);
+  const [history, active, facts] = await Promise.all([
+    getCustomerReservations(restaurantId, customerId),
+    getActiveReservations(restaurantId, customerId),
+    getRestaurantFacts(restaurantId),
+  ]);
   const tz = facts.timeZone;
   const base = `/panel/${restaurantId}/clientes`;
   const anonymized = customer.anonymizedMs !== null;
   // FByte en soporte ve, pero no edita, exporta, descarga ni borra; una ficha anonimizada, en solo lectura.
   const editable = !ctx.readOnly && !anonymized;
   const isAdmin = can(ctx.role, 'customers.delete');
+  const blockers = upcomingBlockers(active).map((r) => ({
+    id: r.id,
+    href: `/panel/${restaurantId}/reservas/${r.id}`,
+    text: `${dateTimeInZone(r.startMs, tz)} · ${plural(r.partySize, 'persona', 'personas')} · ${STATUS_LABELS_ES[r.status]}`,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -160,6 +172,27 @@ export default async function CustomerPage({
           </div>
         )}
       </SectionCard>
+
+      {isAdmin && !ctx.readOnly && (
+        <SectionCard
+          title="Sus datos personales"
+          intro="Si el cliente te pide sus datos o que los borres, hazlo desde aquí. Queda anotado en el registro."
+        >
+          {!anonymized && (
+            <form method="post" action={`${base}/${customer.id}/datos`}>
+              <button type="submit" className={buttonClass('secondary')}>
+                Descargar sus datos (PDF)
+              </button>
+            </form>
+          )}
+          <EraseCustomer
+            restaurantId={restaurantId}
+            customerId={customer.id}
+            anonymizedText={anonymized ? `Datos borrados el ${dateInZone(customer.anonymizedMs as number, tz)}.` : null}
+            blockers={blockers}
+          />
+        </SectionCard>
+      )}
     </div>
   );
 }

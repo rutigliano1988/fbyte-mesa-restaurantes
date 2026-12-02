@@ -143,4 +143,39 @@ describe('ficha del cliente', () => {
     expect(html).toContain('No. No sale en la exportación a CSV.');
     expect(html).not.toContain('Quitar consentimiento');
   });
+
+  it('el Administrador descarga sus datos (formulario POST) y los borra; Encargado y Sala no ven esa sección', async () => {
+    let html = await render();
+    expect(html).toContain(`action="/panel/${R}/clientes/${C}/datos"`);
+    expect(html).toContain('>Descargar sus datos (PDF)</button>');
+    expect(html).toContain('>Borrar sus datos</button>');
+    for (const role of ['manager', 'staff'] as const) {
+      ctx = context(role);
+      html = await render();
+      expect(html, role).not.toContain('Descargar sus datos');
+      expect(html, role).not.toContain('Borrar sus datos');
+    }
+  });
+
+  it('con reservas por delante, las lista con su enlace en vez del botón de borrar', async () => {
+    active = [{ id: V, startMs: Date.now() + 2 * 86_400_000, partySize: 4, status: 'confirmed', source: 'phone' }];
+    const html = await render();
+    expect(html).toContain('Antes de borrar sus datos, cancela sus reservas pendientes, confirmadas o en mesa:');
+    expect(html).toContain(`href="/panel/${R}/reservas/${V}"`);
+    expect(html).toContain('4 personas · Confirmada');
+    expect(html).not.toContain('>Borrar sus datos</button>');
+  });
+
+  it('FByte en soporte no descarga ni borra; una ficha anonimizada no se descarga y dice cuándo se borró', async () => {
+    ctx = context('admin', true);
+    let html = await render();
+    expect(html).not.toContain('Descargar sus datos');
+    expect(html).not.toContain('Borrar sus datos');
+    ctx = context('admin');
+    customer = { ...ANONYMIZED };
+    html = await render();
+    expect(html).not.toContain('Descargar sus datos');
+    expect(html).not.toContain('>Borrar sus datos</button>');
+    expect(html).toContain('Datos borrados el 01/12/2026.');
+  });
 });

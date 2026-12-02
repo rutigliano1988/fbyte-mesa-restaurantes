@@ -92,7 +92,16 @@ export default async function ReservationPage({
       {r.customer && (
         <SectionCard title="Cliente">
           <p>
-            <strong>{r.customer.name}</strong>
+            {can(ctx.role, 'customers.view') ? (
+              <Link
+                href={`/panel/${restaurantId}/clientes/${r.customer.id}`}
+                className="font-bold text-navy hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy"
+              >
+                {r.customer.name}
+              </Link>
+            ) : (
+              <strong>{r.customer.name}</strong>
+            )}
             {contact.phone && ` · ${formatPhoneDisplay(contact.phone)}`}
             {contact.email && ` · ${contact.email}`}
           </p>
