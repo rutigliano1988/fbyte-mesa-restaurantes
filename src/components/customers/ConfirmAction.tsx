@@ -19,6 +19,7 @@ export function ConfirmAction({
   pendingLabel,
   action,
   onResult,
+  onOpen,
   variant = 'danger',
 }: {
   label: string;
@@ -29,6 +30,8 @@ export function ConfirmAction({
   pendingLabel: string;
   action: () => Promise<FormState>;
   onResult: (result: FormState) => void;
+  /** Se llama al abrir la confirmación (para limpiar avisos anteriores). */
+  onOpen?: () => void;
   variant?: ButtonVariant;
 }) {
   const [asking, setAsking] = useState(false);
@@ -50,7 +53,12 @@ export function ConfirmAction({
     }
     busy.current = false;
     setPending(false);
-    if (!result.error) setAsking(false);
+    if (!result.error) {
+      setAsking(false);
+      // Si sigue montado (p. ej. el resultado no trae mensaje), el foco vuelve al botón de abrir; quien use onResult
+      // puede llevarlo después a otro sitio (su requestAnimationFrame se registra más tarde y gana).
+      requestAnimationFrame(() => openRef.current?.focus());
+    }
     onResult(result);
   }
 
@@ -65,7 +73,7 @@ export function ConfirmAction({
           type="button"
           onClick={() => {
             setAsking(true);
-            onResult({});
+            onOpen?.();
             requestAnimationFrame(() => cancelRef.current?.focus());
           }}
           className={buttonClass(variant)}

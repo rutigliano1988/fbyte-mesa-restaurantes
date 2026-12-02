@@ -30,12 +30,11 @@ export function MarketingConsent({
   function onResult(result: FormState) {
     if (result.error) {
       setMessage({ text: result.error, error: true });
-    } else if (result.success) {
-      setMessage({ text: result.success, error: false });
-      requestAnimationFrame(() => statusRef.current?.focus());
-    } else {
-      setMessage({ text: '', error: false });
+      return;
     }
+    // Cualquier cierre sin error lleva el foco al estado, también si no trae mensaje.
+    setMessage({ text: result.success ?? '', error: false });
+    requestAnimationFrame(() => statusRef.current?.focus());
   }
 
   return (
@@ -60,6 +59,7 @@ export function MarketingConsent({
           pendingLabel="Quitando…"
           action={() => revokeMarketing(restaurantId, customerId)}
           onResult={onResult}
+          onOpen={() => setMessage({ text: '', error: false })}
           variant="secondary"
         />
       )}
