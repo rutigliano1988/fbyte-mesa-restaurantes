@@ -79,7 +79,10 @@ export default async function CustomerPage({
               <CustomerTagList tags={customer.tags} />
             </dd>
             <dt className="font-bold">Notas internas</dt>
-            <dd className="whitespace-pre-line">{customer.notes ?? '—'}</dd>
+            <dd>
+              <span className="whitespace-pre-line">{customer.notes ?? '—'}</span>
+              <p className="text-sm text-muted">El cliente puede pedir ver estas notas.</p>
+            </dd>
           </dl>
         )}
       </SectionCard>

@@ -81,19 +81,18 @@ export function ActionForm({
             <Button
               type="submit"
               variant={submitVariant}
-              disabled={submitDisabled}
-              aria-disabled={pending || undefined}
+              aria-disabled={pending || submitDisabled || undefined}
               aria-busy={pending}
-              className="aria-disabled:cursor-wait aria-disabled:opacity-60"
+              className={`aria-disabled:opacity-60 ${pending ? 'aria-disabled:cursor-wait' : 'aria-disabled:cursor-not-allowed'}`}
             >
               {pending ? pendingLabel : submitLabel}
             </Button>
           </div>
         )}
-        <div role="alert" className="basis-full empty:hidden">
+        <div role="alert" className="basis-full empty:sr-only">
           {state.error && !pending && <NoticeBox tone="error">{state.error}</NoticeBox>}
         </div>
-        <div aria-live="polite" className="basis-full empty:hidden">
+        <div aria-live="polite" className="basis-full empty:sr-only">
           {state.success && !pending && <NoticeBox tone="success">{state.success}</NoticeBox>}
         </div>
       </form>

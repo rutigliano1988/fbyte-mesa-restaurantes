@@ -114,6 +114,7 @@ describe('ficha del cliente', () => {
     expect(html).not.toContain('Guardar cambios');
     expect(html).toContain('ana@example.com');
     expect(html).toContain('Mesa del fondo');
+    expect(html).toContain('El cliente puede pedir ver estas notas.');
   });
 
   it('anonimizada: solo lectura, con la fecha en que se borraron los datos', async () => {
