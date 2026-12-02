@@ -408,3 +408,42 @@ export async function insertBlockForTable(c: pg.PoolClient, restaurantId: string
     [restaurantId, tableId, startsAt, reason],
   );
 }
+
+// Hito 5A ---------------------------------------------------------------------------------------------------------
+
+/** Cambia columnas de un cliente a mano (como superusuario): etiquetas, contadores, consentimiento, fechas… */
+export async function patchCustomer(c: pg.PoolClient, customerId: string, patch: Record<string, unknown>): Promise<void> {
+  await asSuperuser(c);
+  const keys = Object.keys(patch);
+  const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
+  await c.query(`update public.customers set ${sets} where id = $1`, [customerId, ...keys.map((k) => patch[k])]);
+}
+
+/** Restaurante A (administrador, encargado y sala), B (su administrador) y una persona de FByte para el soporte. */
+export async function customersSetup(c: pg.PoolClient) {
+  const a = await insertRestaurant(c, { name: 'Rest A', slug: 'rest-a' });
+  const b = await insertRestaurant(c, { name: 'Rest B', slug: 'rest-b' });
+  const admin = await createUser(c, 'admin@example.com');
+  const manager = await createUser(c, 'enc@example.com');
+  const staff = await createUser(c, 'sala@example.com');
+  const otherAdmin = await createUser(c, 'otro@example.com');
+  const fbyte = await createUser(c, 'soporte@fbyte.es', { platformAdmin: true });
+  await addMember(c, a, admin.id, 'admin');
+  await addMember(c, a, manager.id, 'manager');
+  await addMember(c, a, staff.id, 'staff');
+  await addMember(c, b, otherAdmin.id, 'admin');
+  return { a, b, admin, manager, staff, otherAdmin, fbyte };
+}
+
+export type AuditEntry = { customer_id: string | null; action: string; actor_id: string | null; rows: number | null };
+
+/** Entradas del registro de un restaurante (como superusuario), de la más antigua a la más reciente. */
+export async function auditEntries(c: pg.PoolClient, restaurantId: string): Promise<AuditEntry[]> {
+  await asSuperuser(c);
+  const { rows } = await c.query<AuditEntry>(
+    `select customer_id, action::text as action, actor_id, rows
+       from public.customer_audit_log where restaurant_id = $1 order by created_at, id`,
+    [restaurantId],
+  );
+  return rows;
+}
