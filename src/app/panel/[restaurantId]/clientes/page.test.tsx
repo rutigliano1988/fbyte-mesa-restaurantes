@@ -107,6 +107,24 @@ describe('lista de clientes', () => {
     expect(html).toContain(`href="/panel/${R}/clientes?q=ana&amp;pagina=3"`);
   });
 
+  it('la tabla se puede desplazar con teclado: región con foco, nombre «Lista de clientes» y foco visible', async () => {
+    const html = await render();
+    expect(html).toMatch(/<div role="region" aria-label="Lista de clientes" tabindex="0" class="overflow-x-auto[^"]*focus-visible:outline-3[^"]*">/);
+    expect(html).toContain('<caption class="sr-only">Clientes, ordenados por ');
+  });
+
+  it('página fuera de rango: título y cuerpo dicen lo mismo, con enlace a la última página', async () => {
+    list = { total: 120, customers: [] };
+    const html = await render({ q: 'ana', pagina: '9' });
+    expect(html).not.toContain('página 9 de');
+    expect(html).not.toContain('página 3 de 3');
+    expect(html).not.toContain('Páginas de clientes');
+    expect(html).toContain('La página 9 no existe: solo hay 3.');
+    expect(html).not.toContain('No hay más clientes en esta página');
+    expect(html).toContain(`href="/panel/${R}/clientes?q=ana&amp;pagina=3"`);
+    expect(html).toContain('Ir a la última página');
+  });
+
   it('vacía: sin clientes, o sin resultados para esa búsqueda; y el aviso si falló la exportación', async () => {
     list = { total: 0, customers: [] };
     expect(await render()).toContain('Aún no tienes clientes.');

@@ -42,6 +42,7 @@ export default async function CustomersPage({
   const [list, facts] = await Promise.all([searchCustomers(restaurantId, p), getRestaurantFacts(restaurantId)]);
   const base = `/panel/${restaurantId}/clientes`;
   const pages = pageCount(list.total);
+  const outOfRange = list.total > 0 && p.page > pages;
   const values = formValues(p);
   const canExport = can(ctx.role, 'customers.export') && !ctx.readOnly;
 
@@ -87,18 +88,24 @@ export default async function CustomersPage({
       <section aria-labelledby="customers-count" className="flex flex-col gap-3">
         <h2 id="customers-count" className="text-lg font-extrabold">
           {plural(list.total, 'cliente', 'clientes')}
-          {pages > 1 && <span className="font-normal text-muted"> · página {Math.min(p.page, pages)} de {pages}</span>}
+          {pages > 1 && !outOfRange && <span className="font-normal text-muted"> · página {p.page} de {pages}</span>}
         </h2>
-        {list.customers.length === 0 ? (
+        {outOfRange ? (
           <p className="text-muted">
-            {list.total > 0
-              ? 'No hay más clientes en esta página.'
-              : isFiltered(p)
-                ? 'No hay clientes con esa búsqueda.'
-                : 'Aún no tienes clientes. Aparecerán con la primera reserva.'}
+            La página {p.page} no existe: solo hay {pages}.{' '}
+            <Link href={customerListHref(base, { ...p, page: pages })} className={linkClass}>
+              Ir a la última página
+            </Link>
           </p>
+        ) : list.customers.length === 0 ? (
+          <p className="text-muted">{isFiltered(p) ? 'No hay clientes con esa búsqueda.' : 'Aún no tienes clientes. Aparecerán con la primera reserva.'}</p>
         ) : (
-          <div className="overflow-x-auto rounded-[6px] border-2 border-ink/15 bg-white">
+          <div
+            role="region"
+            aria-label="Lista de clientes"
+            tabIndex={0}
+            className="overflow-x-auto rounded-[6px] border-2 border-ink/15 bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          >
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Clientes, ordenados por {ORDER_OPTIONS.find((o) => o.value === values.orden)?.label.toLowerCase()}</caption>
               <thead className="border-b-2 border-ink/15 bg-paper">
@@ -138,10 +145,10 @@ export default async function CustomersPage({
             </table>
           </div>
         )}
-        {pages > 1 && (
+        {pages > 1 && !outOfRange && (
           <nav aria-label="Páginas de clientes" className="flex flex-wrap items-center gap-4">
             {p.page > 1 && (
-              <Link href={customerListHref(base, { ...p, page: Math.min(p.page - 1, pages) })} className={linkClass}>
+              <Link href={customerListHref(base, { ...p, page: p.page - 1 })} className={linkClass}>
                 <span aria-hidden="true">←</span> Anterior
               </Link>
             )}
