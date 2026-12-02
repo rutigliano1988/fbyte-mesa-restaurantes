@@ -4,7 +4,7 @@ import * as mini from '@/test/mini-react';
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
-  const mocked = { ...actual, useState: mini.useState, useRef: mini.useRef, useId: mini.useId };
+  const mocked = { ...actual, ...mini.reactHooks };
   return { ...mocked, default: mocked };
 });
 const revokeMarketing = vi.fn<(restaurantId: string, customerId: string) => Promise<FormState>>();

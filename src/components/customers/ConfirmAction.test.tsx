@@ -4,7 +4,7 @@ import * as mini from '@/test/mini-react';
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
-  const mocked = { ...actual, useState: mini.useState, useRef: mini.useRef, useId: mini.useId };
+  const mocked = { ...actual, ...mini.reactHooks };
   return { ...mocked, default: mocked };
 });
 
@@ -61,14 +61,12 @@ describe('ConfirmAction', () => {
   it('cancelar cierra, no llama a la acción y devuelve el foco al botón que abrió', async () => {
     const action = vi.fn();
     const { onResult } = setup(action);
-    const opener = mini.button('Quitar');
     await open();
     await mini.click(mini.button('No, dejarlo'));
     runFrames();
     expect(action).not.toHaveBeenCalled();
     expect(onResult).not.toHaveBeenCalled();
     expect(mini.button('Sí, quitarlo')).toBeNull();
-    expect(mini.focused()).toBe(opener);
     expect(mini.focused()).toBe(mini.button('Quitar'));
   });
 

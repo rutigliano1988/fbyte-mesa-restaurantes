@@ -1,8 +1,17 @@
 /**
- * Renderizador mínimo para probar componentes cliente interactivos sin añadir dependencias (el repo no trae jsdom ni
- * Testing Library). Sustituye los ganchos useState/useRef/useId (se enchufa con vi.mock('react', …)), expande el árbol
- * de elementos y deja nodos «anfitriones» falsos con `focus()` y los props tal cual: basta para comprobar foco,
- * aria-* y clics. No es React: sin efectos ni reconciliación fina, solo lo que usan estos componentes.
+ * Renderizador mínimo y ACOTADO para probar componentes cliente interactivos sin añadir dependencias (el repo no trae
+ * jsdom ni Testing Library). Se enchufa con vi.mock('react', …) usando `reactHooks` y deja nodos «anfitriones» falsos
+ * con los props tal cual: basta para comprobar foco, aria-* y clics.
+ *
+ * Soporta solo:
+ * - `useState` (sin actualizaciones funcionales ni inicializador perezoso), `useRef` y `useId`;
+ * - nodos con `focus()`;
+ * - `requestAnimationFrame` en cola (lo simula cada prueba y lo vacía a mano).
+ *
+ * NO sirve para componentes con efectos, contexto ni transiciones: cualquier otro gancho (`useEffect`,
+ * `useLayoutEffect`, `useContext`, `useTransition`, `useMemo`, `useCallback`, `useReducer`…) lanza un error claro. Para
+ * esos casos, la convención del repo es sacar la lógica pura a un módulo aparte y probar el marcado con
+ * `renderToStaticMarkup`. No se amplía: si hace falta más fidelidad, jsdom o Testing Library (decisión del controlador).
  */
 import type { ReactElement, ReactNode } from 'react';
 
@@ -38,6 +47,23 @@ export function useRef<T>(initial: T): { current: T } {
   return c.instance.hooks[i] as { current: T };
 }
 export const useId = () => `:r${current!.path.replace(/\W/g, '')}:`;
+
+function unsupported(name: string) {
+  return () => {
+    throw new Error(
+      `mini-react no soporta ${name}: solo hay useState, useRef y useId. Saca la lógica a un módulo puro y prueba el marcado con renderToStaticMarkup.`,
+    );
+  };
+}
+const UNSUPPORTED_HOOKS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useContext', 'useTransition', 'useMemo', 'useCallback', 'useReducer', 'useDeferredValue', 'useImperativeHandle', 'useSyncExternalStore', 'useOptimistic', 'useActionState'] as const;
+
+/** Ganchos para `vi.mock('react', …)`: los soportados y, para el resto, versiones que lanzan un error claro. */
+export const reactHooks: Record<string, unknown> = {
+  ...Object.fromEntries(UNSUPPORTED_HOOKS.map((n) => [n, unsupported(n)])),
+  useState,
+  useRef,
+  useId,
+};
 
 function textOf(children: HostNode[], own: string) {
   return own + children.map((c) => c.text).join('');
