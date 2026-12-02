@@ -66,6 +66,10 @@ it.each([
   ['new row for relation "booking_settings" violates check constraint "booking_settings_duration_rules_check"', 'Revisa los tramos de duración: no pueden solaparse.'],
   ['new row for relation "customers" violates check constraint "customers_phone_check"', 'Ese teléfono no parece correcto.'],
   ['new row for relation "customers" violates check constraint "customers_email_check"', 'Ese email no parece correcto.'],
+  ['DUPLICATE_PHONE', 'Ya hay otro cliente con ese teléfono.'],
+  ['DUPLICATE_EMAIL', 'Ya hay otro cliente con ese email.'],
+  ['CUSTOMER_ANONYMIZED', 'Los datos de este cliente ya están borrados.'],
+  ['HAS_UPCOMING_RESERVATIONS', 'Este cliente tiene reservas por delante. Cancélalas antes de borrar sus datos.'],
 ])('%s → mensaje claro', (raw, msg) => {
   expect(mapDbError(raw)).toBe(msg);
 });
