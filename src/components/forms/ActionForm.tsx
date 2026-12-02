@@ -3,7 +3,7 @@
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { Button, type ButtonVariant } from '@/components/ui/Button';
 import { Field, inputClass } from '@/components/ui/Field';
-import { Notice } from '@/components/ui/Notice';
+import { NoticeBox } from '@/components/ui/Notice';
 import { SelectField } from '@/components/ui/SelectField';
 import type { FormState } from '@/lib/forms';
 
@@ -19,6 +19,8 @@ export function useActionForm() {
  * Formulario del panel con una server action (prev, fd) => FormState.
  * Se envía con onSubmit + startTransition en vez de action={…}: así React no vacía los campos
  * y, si hay errores, lo escrito se conserva. Los campos Form* leen sus errores del contexto.
+ * Mientras se guarda, el botón queda aria-disabled (sin perder el foco) y no se envía dos veces; el resultado se
+ * anuncia en dos regiones (alert y polite) que siempre están montadas.
  */
 export function ActionForm({
   action,
@@ -43,6 +45,11 @@ export function ActionForm({
 }) {
   const [state, dispatch, pending] = useActionState<FormState, FormData>(action, {});
   const formRef = useRef<HTMLFormElement>(null);
+  // La guarda se suelta cuando la acción termina (pending vuelve a false), no al pulsar.
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!pending) busy.current = false;
+  }, [pending]);
   useEffect(() => {
     if (state.fieldErrors && Object.keys(state.fieldErrors).length > 0) {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -57,6 +64,8 @@ export function ActionForm({
         className={layout}
         onSubmit={(e) => {
           e.preventDefault();
+          if (busy.current || submitDisabled) return;
+          busy.current = true;
           const fd = new FormData(e.currentTarget);
           startTransition(() => dispatch(fd));
         }}
@@ -69,21 +78,24 @@ export function ActionForm({
         </fieldset>
         {!readOnly && (
           <div>
-            <Button type="submit" variant={submitVariant} disabled={pending || submitDisabled} aria-busy={pending}>
+            <Button
+              type="submit"
+              variant={submitVariant}
+              disabled={submitDisabled}
+              aria-disabled={pending || undefined}
+              aria-busy={pending}
+              className="aria-disabled:cursor-wait aria-disabled:opacity-60"
+            >
               {pending ? pendingLabel : submitLabel}
             </Button>
           </div>
         )}
-        {state.error && (
-          <div className="basis-full">
-            <Notice tone="error">{state.error}</Notice>
-          </div>
-        )}
-        {state.success && !pending && (
-          <div className="basis-full">
-            <Notice tone="success">{state.success}</Notice>
-          </div>
-        )}
+        <div role="alert" className="basis-full empty:hidden">
+          {state.error && !pending && <NoticeBox tone="error">{state.error}</NoticeBox>}
+        </div>
+        <div aria-live="polite" className="basis-full empty:hidden">
+          {state.success && !pending && <NoticeBox tone="success">{state.success}</NoticeBox>}
+        </div>
       </form>
     </FormContext>
   );
