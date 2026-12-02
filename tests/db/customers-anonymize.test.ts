@@ -187,7 +187,7 @@ describe('anonymize_customer', () => {
       const failed = await outbox(c, a, reservation, 'failed', 'customer_cancelled');
       const sent = await outbox(c, a, reservation, 'sent', 'customer_pending');
       const otherCustomer = await insertCustomer(c, a, { name: 'Otro cliente', phone: '+34600000098' });
-      const otherReservation = await insertReservation(c, a, { startsAt: '2026-12-20T19:00:00Z', customerId: otherCustomer });
+      const otherReservation = await insertReservation(c, a, { startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(), customerId: otherCustomer });
       const otherPending = await outbox(c, a, otherReservation, 'pending');
       await as(c, admin);
       await c.query(ANONYMIZE, [id]);

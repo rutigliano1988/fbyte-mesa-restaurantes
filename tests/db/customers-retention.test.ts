@@ -176,14 +176,48 @@ describe('una vez al día, en la tarea horaria', () => {
       ]);
     }));
 
-  it('run_hourly_jobs anonimiza solo en la hora diaria y lo dice en su resumen', () =>
+  // La hora diaria se fija dentro de la transacción (se deshace con ella): así se prueba siempre, a la hora que sea.
+  const setDailyHour = (c: pg.PoolClient, due: boolean) =>
+    c.query(`create or replace function public.is_daily_jobs_hour(p_at timestamptz) returns boolean
+             language sql stable set search_path = '' as $$ select ${due} $$`);
+
+  it('run_hourly_jobs, en la hora diaria: anonimiza al inactivo, lo dice en su resumen y lo anota sin actor', () =>
     tx(async (c) => {
       const { a } = await customersSetup(c);
       const id = await insertCustomer(c, a);
       await patchCustomer(c, id, { created_at: await ago(c, '4 years') });
-      // Sea la hora que sea al pasar la prueba: en la misma transacción, now() no cambia.
-      const { r, due } = (await c.query('select public.run_hourly_jobs() as r, public.is_daily_jobs_hour(now()) as due')).rows[0];
-      expect(r).toMatchObject({ reminders: 0, completed: 0, called: false, anonymized: due ? 1 : null });
-      expect(await isAnonymized(c, id)).toBe(due);
+      await setDailyHour(c, true);
+      const r = (await c.query('select public.run_hourly_jobs() as r')).rows[0].r;
+      expect(r).toMatchObject({ reminders: 0, completed: 0, called: false, anonymized: 1 });
+      expect(await isAnonymized(c, id)).toBe(true);
+      expect(await auditEntries(c, a)).toEqual([{ customer_id: id, action: 'auto_anonymized', actor_id: null, rows: null }]);
+    }));
+
+  it('run_hourly_jobs, fuera de la hora diaria: «anonymized» es null y no se anonimiza a nadie', () =>
+    tx(async (c) => {
+      const { a } = await customersSetup(c);
+      const id = await insertCustomer(c, a);
+      await patchCustomer(c, id, { created_at: await ago(c, '4 years') });
+      await setDailyHour(c, false);
+      const r = (await c.query('select public.run_hourly_jobs() as r')).rows[0].r;
+      expect(r).toMatchObject({ reminders: 0, completed: 0, called: false, anonymized: null });
+      expect(await isAnonymized(c, id)).toBe(false);
+      expect(await auditEntries(c, a)).toEqual([]);
+    }));
+
+  it('run_hourly_jobs: si la anonimización diaria falla, «anonymized» es null y lo demás se queda hecho', () =>
+    tx(async (c) => {
+      const { a } = await customersSetup(c);
+      const id = await insertCustomer(c, a);
+      await patchCustomer(c, id, { created_at: await ago(c, '4 years') });
+      const seated = await insertReservation(c, a, { startsAt: await ago(c, '1 day'), status: 'seated', customerId: id });
+      await c.query("insert into public.rate_limits (key, window_start, hits) values ('vieja', now() - interval '2 days', 3)");
+      await setDailyHour(c, true);
+      await c.query(`create or replace function public.anonymize_inactive_customers(p_now timestamptz default now()) returns integer
+                     language plpgsql as $$ begin raise exception 'fallo simulado'; end $$`);
+      const r = (await c.query('select public.run_hourly_jobs() as r')).rows[0].r;
+      expect(r).toMatchObject({ completed: 1, purged: 1, called: false, anonymized: null });
+      expect((await c.query('select status from public.reservations where id = $1', [seated])).rows[0].status).toBe('completed');
+      expect(await isAnonymized(c, id)).toBe(false);
     }));
 });
