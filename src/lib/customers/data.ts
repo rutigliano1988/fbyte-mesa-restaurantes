@@ -29,12 +29,15 @@ export const AUDIT_PER_PAGE = 50;
 
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
-/** Todas las filas, pidiendo de READ_PAGE en READ_PAGE (la consulta tiene que ordenar de forma estable). */
-export async function readAll<T>(fetchPage: (from: number, to: number) => Page<T>): Promise<T[]> {
+/** Código de PostgREST cuando se pide un rango más allá del total (HTTP 416). */
+const RANGE_NOT_SATISFIABLE = 'PGRST103';
+
+/** Todas las filas, pidiendo de READ_PAGE en READ_PAGE (la consulta tiene que ordenar de forma estable). `context` es la tabla, para el error. */
+export async function readAll<T>(fetchPage: (from: number, to: number) => Page<T>, context: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += READ_PAGE) {
     const { data, error } = await fetchPage(from, from + READ_PAGE - 1);
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(`${context}: ${error.message}`);
     const rows = data ?? [];
     out.push(...rows);
     if (rows.length < READ_PAGE) return out;
@@ -98,16 +101,17 @@ export async function getCustomerReservations(
   return { items: parseCustomerReservations(data ?? []), total: count ?? 0 };
 }
 
-/** Sus reservas pendientes, confirmadas o en mesa (de ellas salen las que impiden borrar sus datos). */
-export async function getActiveReservations(restaurantId: string, customerId: string): Promise<CustomerReservation[]> {
+/** Las que impiden borrar sus datos, como `customer_has_upcoming`: en mesa, o pendientes/confirmadas que aún no han empezado. */
+export async function getActiveReservations(restaurantId: string, customerId: string, nowMs = Date.now()): Promise<CustomerReservation[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('reservations')
     .select(RESERVATION_COLUMNS)
     .eq('restaurant_id', restaurantId)
     .eq('customer_id', customerId)
-    .in('status', ['pending', 'confirmed', 'seated'])
+    .or(`status.eq.seated,and(status.in.(pending,confirmed),starts_at.gt.${new Date(nowMs).toISOString()})`)
     .order('starts_at')
+    .order('id')
     .limit(200);
   if (error) throw new Error(`reservations: ${error.message}`);
   return parseCustomerReservations(data ?? []);
@@ -126,6 +130,7 @@ export async function getMarketingCustomers(restaurantId: string): Promise<CsvCu
       .order('name')
       .order('id')
       .range(from, to),
+    'customers',
   );
   return parseCsvCustomers(rows);
 }
@@ -146,6 +151,7 @@ export async function getCustomerDataExport(restaurantId: string, customerId: st
         .order('starts_at', { ascending: false })
         .order('id')
         .range(from, to),
+    'reservations',
     ),
   ]);
   return {
@@ -189,7 +195,14 @@ export async function getAuditPage(restaurantId: string, page: number): Promise<
       .range(from, from + AUDIT_PER_PAGE - 1),
     supabase.rpc('restaurant_team', { p_restaurant_id: restaurantId }),
   ]);
-  if (log.error) throw new Error(`customer_audit_log: ${log.error.message}`);
+  let total = log.count ?? 0;
+  if (log.error) {
+    if (log.error.code !== RANGE_NOT_SATISFIABLE) throw new Error(`customer_audit_log: ${log.error.message}`);
+    // Página más allá del final (URL a mano, o tras la purga diaria): sin entradas, pero con el total real.
+    const counted = await supabase.from('customer_audit_log').select('id', { count: 'exact', head: true }).eq('restaurant_id', restaurantId);
+    if (counted.error) throw new Error(`customer_audit_log: ${counted.error.message}`);
+    total = counted.count ?? 0;
+  }
   if (team.error) throw new Error(`restaurant_team: ${team.error.message}`);
   const rows = parseAuditRows(log.data ?? []);
   const ids = [...new Set(rows.map((r) => r.customerId).filter((id): id is string => id !== null))];
@@ -202,7 +215,7 @@ export async function getAuditPage(restaurantId: string, page: number): Promise<
     }
   }
   return {
-    total: log.count ?? 0,
+    total,
     entries: rows.map((r) => {
       const c = r.customerId ? names.get(r.customerId) : undefined;
       return { ...r, customerName: c?.name ?? null, customerAnonymized: c?.anonymized ?? false };
