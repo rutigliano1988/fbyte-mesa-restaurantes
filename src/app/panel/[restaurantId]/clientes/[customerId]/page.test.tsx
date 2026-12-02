@@ -9,6 +9,7 @@ vi.mock('@/lib/actions/customers', () => ({ updateCustomer: vi.fn(), revokeMarke
 const R = '11111111-1111-4111-8111-111111111111';
 const C = '22222222-2222-4222-8222-222222222222';
 const V = '33333333-3333-4333-8333-333333333333';
+const A = '44444444-4444-4444-8444-444444444444';
 
 let ctx: PanelContext;
 let customer: CustomerDetail | null;
@@ -158,10 +159,11 @@ describe('ficha del cliente', () => {
   });
 
   it('con reservas por delante, las lista con su enlace en vez del botón de borrar', async () => {
-    active = [{ id: V, startMs: Date.now() + 2 * 86_400_000, partySize: 4, status: 'confirmed', source: 'phone' }];
+    active = [{ id: A, startMs: Date.now() + 2 * 86_400_000, partySize: 4, status: 'confirmed', source: 'phone' }];
     const html = await render();
     expect(html).toContain('Antes de borrar sus datos, cancela sus reservas pendientes, confirmadas o en mesa:');
-    expect(html).toContain(`href="/panel/${R}/reservas/${V}"`);
+    // Id distinto del del historial: el enlace tiene que venir de la lista de reservas que bloquean.
+    expect(html).toContain(`href="/panel/${R}/reservas/${A}"`);
     expect(html).toContain('4 personas · Confirmada');
     expect(html).not.toContain('>Borrar sus datos</button>');
   });
