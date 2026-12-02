@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { CustomerTagList } from '@/components/customers/CustomerBadges';
 import { CustomerForm } from '@/components/customers/CustomerForm';
 import { CustomersNav } from '@/components/customers/CustomersNav';
+import { MarketingConsent } from '@/components/customers/MarketingConsent';
 import { ReservationStatusBadge } from '@/components/reservations/ReservationStatusBadge';
 import { Notice } from '@/components/ui/Notice';
 import { SectionCard } from '@/components/ui/SectionCard';
@@ -98,6 +99,16 @@ export default async function CustomerPage({
           <dt className="font-bold">Última visita</dt>
           <dd>{customer.lastVisitMs === null ? '—' : dateInZone(customer.lastVisitMs, tz)}</dd>
         </dl>
+      </SectionCard>
+
+      <SectionCard title="Consentimiento comercial">
+        <MarketingConsent
+          restaurantId={restaurantId}
+          customerId={customer.id}
+          optedIn={customer.marketingOptIn}
+          since={customer.marketingOptInMs === null ? null : dateTimeInZone(customer.marketingOptInMs, tz)}
+          canRevoke={editable}
+        />
       </SectionCard>
 
       <SectionCard

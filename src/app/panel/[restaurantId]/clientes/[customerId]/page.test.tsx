@@ -127,4 +127,20 @@ describe('ficha del cliente', () => {
   it('aviso si no se pudo preparar el PDF de sus datos', async () => {
     expect(await render({ aviso: 'error-descarga' })).toContain('No hemos podido preparar el PDF.');
   });
+
+  it('consentimiento comercial: «Sí, desde el …» y «Quitar consentimiento» para los tres roles; en soporte o anonimizada, sin botón', async () => {
+    for (const role of ['admin', 'manager', 'staff'] as const) {
+      ctx = context(role);
+      const html = await render();
+      expect(html, role).toContain('Sí, desde el 15/01/2025 12:00. Sale en la exportación a CSV.');
+      expect(html, role).toContain('>Quitar consentimiento</button>');
+    }
+    ctx = context('admin', true);
+    expect(await render()).not.toContain('Quitar consentimiento');
+    ctx = context('admin');
+    customer = { ...ANONYMIZED };
+    const html = await render();
+    expect(html).toContain('No. No sale en la exportación a CSV.');
+    expect(html).not.toContain('Quitar consentimiento');
+  });
 });
