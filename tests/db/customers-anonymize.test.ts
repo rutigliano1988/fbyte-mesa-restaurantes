@@ -97,9 +97,21 @@ describe('anonymize_customer', () => {
     tx(async (c) => {
       const { a, admin } = await customersSetup(c);
       const { id } = await fullCustomer(c, a);
+      const other = await insertCustomer(c, a, { name: 'Otra Ficha', phone: '+34600000099', email: 'otra@example.com' });
+      await patchCustomer(c, other, { notes: 'Alergia al marisco', tags: ['vip'], marketing_opt_in: true, marketing_opt_in_at: '2026-05-01T10:00:00Z' });
       await as(c, admin);
       await c.query(ANONYMIZE, [id]);
       await asSuperuser(c);
+      expect((await c.query('select name, email, phone, notes, tags, marketing_opt_in, marketing_opt_in_at, anonymized_at from public.customers where id = $1', [other])).rows[0]).toEqual({
+        name: 'Otra Ficha',
+        email: 'otra@example.com',
+        phone: '+34600000099',
+        notes: 'Alergia al marisco',
+        tags: ['vip'],
+        marketing_opt_in: true,
+        marketing_opt_in_at: new Date('2026-05-01T10:00:00Z'),
+        anonymized_at: null,
+      });
       const row = (await c.query('select * from public.customers where id = $1', [id])).rows[0];
       expect(row).toMatchObject({
         name: 'Cliente anonimizado',
@@ -174,6 +186,9 @@ describe('anonymize_customer', () => {
       const sending = await outbox(c, a, reservation, 'sending', 'customer_modified');
       const failed = await outbox(c, a, reservation, 'failed', 'customer_cancelled');
       const sent = await outbox(c, a, reservation, 'sent', 'customer_pending');
+      const otherCustomer = await insertCustomer(c, a, { name: 'Otro cliente', phone: '+34600000098' });
+      const otherReservation = await insertReservation(c, a, { startsAt: '2026-12-20T19:00:00Z', customerId: otherCustomer });
+      const otherPending = await outbox(c, a, otherReservation, 'pending');
       await as(c, admin);
       await c.query(ANONYMIZE, [id]);
       await asSuperuser(c);
@@ -184,6 +199,10 @@ describe('anonymize_customer', () => {
         [sending]: ['skipped', 'ANONYMIZED'],
         [failed]: ['skipped', 'ANONYMIZED'],
         [sent]: ['sent', null],
+      });
+      expect((await c.query('select status::text, last_error from public.email_outbox where id = $1', [otherPending])).rows[0]).toEqual({
+        status: 'pending',
+        last_error: null,
       });
     }));
 
