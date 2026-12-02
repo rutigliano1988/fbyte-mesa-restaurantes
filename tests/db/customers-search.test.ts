@@ -152,6 +152,17 @@ describe('search_customers', () => {
       expect(names(all)).not.toContain('Cliente anonimizado');
     }));
 
+  it('sin visitas en 6 meses: un cliente sin ninguna visita sale si se dio de alta hace más de 6 meses, y no si es reciente', () =>
+    tx(async (c) => {
+      const { a, admin } = await customersSetup(c);
+      const antiguo = await insertCustomer(c, a, { name: 'Sin visitas antiguo', phone: '+34600000001' });
+      const nuevo = await insertCustomer(c, a, { name: 'Sin visitas nuevo', phone: '+34600000002' });
+      const day = 24 * 60 * 60 * 1000;
+      await patchCustomer(c, antiguo, { last_visit_at: null, created_at: new Date(Date.now() - 240 * day).toISOString() });
+      await patchCustomer(c, nuevo, { last_visit_at: null, created_at: new Date(Date.now() - 30 * day).toISOString() });
+      expect(names(await search(c, admin, a, { filter: 'inactive' }))).toEqual(['Sin visitas antiguo']);
+    }));
+
   it('ordena por última visita (sin visita, al final), por nombre (sin acentos) o por visitas', () =>
     tx(async (c) => {
       const { a, admin } = await customersSetup(c);

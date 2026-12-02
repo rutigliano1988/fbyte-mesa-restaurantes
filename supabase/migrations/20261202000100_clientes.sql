@@ -99,7 +99,7 @@ begin
     select m.*, row_number() over (
              order by case when p_order = 'visits' then m.visits_count end desc nulls last,
                       case when p_order in ('last_visit', 'visits') then m.last_visit_at end desc nulls last,
-                      public.search_text(m.name), m.name collate "C", m.id) as pos
+                      public.search_text(m.name) collate "C", m.name collate "C", m.id) as pos
       from matches m
   )
   select jsonb_build_object(
