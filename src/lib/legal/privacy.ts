@@ -22,8 +22,9 @@ const lines = (...paragraphs: string[]) => paragraphs.join('\n');
 /**
  * Política de privacidad de las reservas (plantilla PENDIENTE DE REVISIÓN LEGAL), en los seis idiomas, con lo que pide
  * el art. 13 del RGPD. La huella de la IP es la del límite de intentos (rate_limits: la tarea
- * horaria borra las ventanas de 23 h o más, así que ninguna dura más de 24 h); la anonimización a los 3 años llega en
- * el Hito 5. Sin enlace de baja: la app aún no envía comunicaciones comerciales.
+ * horaria borra las ventanas de 23 h o más, así que ninguna dura más de 24 h); la anonimización a los 3 años la hace la
+ * tarea diaria (Hito 5A) y el restaurante puede descargar y borrar los datos de un cliente desde su panel. Sin enlace
+ * de baja: la app aún no envía comunicaciones comerciales.
  */
 const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   es: (f) => [
@@ -62,6 +63,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Tus derechos',
       body: lines(
         `Puedes pedir acceso, rectificación, supresión, limitación del tratamiento y portabilidad escribiendo a ${f.email}.`,
+        'El restaurante puede entregarte una copia de tus datos y borrarlos: tus reservas se quedan, sin datos personales, para sus estadísticas.',
         `Puedes oponerte en cualquier momento a que tratemos tus datos para tu historial y para proteger el formulario escribiendo a ${f.email}.`,
         `Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a ${f.email}. Retirarlo no afecta a la licitud del tratamiento anterior.`,
         'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
@@ -104,6 +106,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Your rights',
       body: lines(
         `You can request access, rectification, erasure, restriction of processing and portability by writing to ${f.email}.`,
+        'The restaurant can give you a copy of your data and erase it: your bookings are kept, without personal data, for its statistics.',
         `You can object at any time to our processing of your data for your booking history and to protect the form by writing to ${f.email}.`,
         `You can withdraw your consent to marketing at any time by writing to ${f.email}. Withdrawing it does not affect the lawfulness of processing before the withdrawal.`,
         'You can also complain to the Spanish Data Protection Agency (aepd.es).',
@@ -146,6 +149,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Els teus drets',
       body: lines(
         `Pots demanar accés, rectificació, supressió, limitació del tractament i portabilitat escrivint a ${f.email}.`,
+        'El restaurant et pot lliurar una còpia de les teves dades i esborrar-les: les teves reserves es conserven, sense dades personals, per a les seves estadístiques.',
         `Pots oposar-te en qualsevol moment al fet que tractem les teves dades per al teu historial i per protegir el formulari escrivint a ${f.email}.`,
         `Pots retirar el teu consentiment a les comunicacions comercials quan vulguis escrivint a ${f.email}. Retirar-lo no afecta la licitud del tractament anterior.`,
         'També pots reclamar davant l’Agència Espanyola de Protecció de Dades (aepd.es).',
@@ -188,6 +192,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Vos droits',
       body: lines(
         `Vous pouvez demander l’accès, la rectification, l’effacement, la limitation du traitement et la portabilité en écrivant à ${f.email}.`,
+        'Le restaurant peut vous remettre une copie de vos données et les effacer : vos réservations sont conservées, sans données personnelles, pour ses statistiques.',
         `Vous pouvez vous opposer à tout moment à ce que nous traitions vos données pour votre historique et pour protéger le formulaire en écrivant à ${f.email}.`,
         `Vous pouvez retirer votre consentement aux communications commerciales à tout moment en écrivant à ${f.email}. Ce retrait ne remet pas en cause la licéité du traitement effectué auparavant.`,
         'Vous pouvez aussi saisir l’Agence espagnole de protection des données (aepd.es).',
@@ -230,6 +235,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'Ihre Rechte',
       body: lines(
         `Sie können unter ${f.email} Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit verlangen.`,
+        'Das Restaurant kann Ihnen eine Kopie Ihrer Daten aushändigen und sie löschen: Ihre Reservierungen bleiben ohne personenbezogene Daten für seine Statistiken erhalten.',
         `Gegen die Verarbeitung Ihrer Daten für Ihre Reservierungshistorie und zum Schutz des Formulars können Sie jederzeit unter ${f.email} Widerspruch einlegen.`,
         `Ihre Einwilligung in Werbung können Sie jederzeit widerrufen, indem Sie an ${f.email} schreiben. Der Widerruf berührt nicht die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung.`,
         'Sie können sich auch bei der spanischen Datenschutzbehörde (aepd.es) beschweren.',
@@ -272,6 +278,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
       heading: 'I tuoi diritti',
       body: lines(
         `Puoi chiedere accesso, rettifica, cancellazione, limitazione del trattamento e portabilità scrivendo a ${f.email}.`,
+        'Il ristorante può consegnarti una copia dei tuoi dati e cancellarli: le tue prenotazioni vengono conservate, senza dati personali, per le sue statistiche.',
         `Puoi opporti in qualsiasi momento al trattamento dei tuoi dati per il tuo storico e per proteggere il modulo scrivendo a ${f.email}.`,
         `Puoi revocare il tuo consenso alle comunicazioni commerciali in qualsiasi momento scrivendo a ${f.email}. La revoca non pregiudica la liceità del trattamento effettuato prima.`,
         'Puoi anche presentare reclamo all’Agenzia spagnola per la protezione dei dati (aepd.es).',

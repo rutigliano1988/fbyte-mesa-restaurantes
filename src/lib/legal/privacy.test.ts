@@ -13,6 +13,8 @@ type LocalFacts = {
   allergies: string;
   noAutomated: string;
   article: (letter: string) => string;
+  /** Hito 5A: el restaurante puede entregar los datos y borrarlos. */
+  copyAndErase: string;
 };
 
 /** Lo que cambia con el idioma: subencargados, plazos, EE. UU., Fráncfort, alergias, decisiones automatizadas y la cita del art. 6.1. */
@@ -26,6 +28,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'alergias',
     noAutomated: 'No tomamos decisiones automatizadas sobre ti.',
     article: (l) => `art. 6.1.${l} RGPD`,
+    copyAndErase: 'El restaurante puede entregarte una copia de tus datos y borrarlos',
   },
   en: {
     processors: 'Supabase (EU), Vercel, Resend and Cloudflare (Turnstile)',
@@ -36,6 +39,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'allergies',
     noAutomated: 'We do not make automated decisions about you.',
     article: (l) => `Art. 6(1)(${l}) GDPR`,
+    copyAndErase: 'The restaurant can give you a copy of your data and erase it',
   },
   ca: {
     processors: 'Supabase (UE), Vercel, Resend i Cloudflare (Turnstile)',
@@ -46,6 +50,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'al·lèrgies',
     noAutomated: 'No prenem decisions automatitzades sobre tu.',
     article: (l) => `art. 6.1.${l} RGPD`,
+    copyAndErase: 'El restaurant et pot lliurar una còpia de les teves dades i esborrar-les',
   },
   fr: {
     processors: 'Supabase (UE), Vercel, Resend et Cloudflare (Turnstile)',
@@ -56,6 +61,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'allergies',
     noAutomated: 'Nous ne prenons aucune décision automatisée vous concernant.',
     article: (l) => `art. 6.1.${l} du RGPD`,
+    copyAndErase: 'Le restaurant peut vous remettre une copie de vos données et les effacer',
   },
   de: {
     processors: 'Supabase (EU), Vercel, Resend und Cloudflare (Turnstile)',
@@ -66,6 +72,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'Allergien',
     noAutomated: 'Wir treffen keine automatisierten Entscheidungen über Sie.',
     article: (l) => `Art. 6 Abs. 1 lit. ${l} DSGVO`,
+    copyAndErase: 'Das Restaurant kann Ihnen eine Kopie Ihrer Daten aushändigen und sie löschen',
   },
   it: {
     processors: 'Supabase (UE), Vercel, Resend e Cloudflare (Turnstile)',
@@ -76,6 +83,7 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     allergies: 'allergie',
     noAutomated: 'Non prendiamo decisioni automatizzate che ti riguardano.',
     article: (l) => `art. 6, par. 1, lett. ${l}) GDPR`,
+    copyAndErase: 'Il ristorante può consegnarti una copia dei tuoi dati e cancellarli',
   },
 };
 
@@ -100,6 +108,7 @@ describe('política de privacidad de las reservas', () => {
       for (const letter of ['a', 'b', 'f']) expect(text, `${locale}: art. 6.1.${letter}`).toContain(local.article(letter));
       for (const fact of [local.years, local.hours, local.usa, local.frankfurt, local.allergies]) expect(text, `${locale}: ${fact}`).toMatch(asWords(fact));
       expect(text, `${locale}: decisiones automatizadas`).toContain(local.noAutomated);
+      expect(text, `${locale}: entregar y borrar`).toContain(local.copyAndErase);
       expect(text, locale).not.toMatch(UNTRUE);
       // El campo de notas se llama igual que en el formulario.
       const notesLabel = getBookingMessages(locale).notes.replace(/\s*\(.*\)$/, '');
@@ -112,12 +121,14 @@ describe('política de privacidad de las reservas', () => {
   it('en castellano, los textos de la revisión (plazo, IP, transferencias, oposición y consentimiento)', () => {
     const text = privacySections(SAMPLE_RESTAURANT, 'es').map((s) => s.body).join(' ');
     expect(text).not.toContain('Mientras sea necesario');
+    expect(text).not.toMatch(/más adelante/);
     for (const sentence of [
       'Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) guarda la IP en sus registros técnicos durante unos días.',
       'Vercel, Resend y Cloudflare son empresas de EE. UU.: los datos que tratan pueden transferirse a ese país, con la garantía del Marco de Privacidad de Datos UE-EE. UU. o de cláusulas contractuales tipo.',
       'Puedes oponerte en cualquier momento a que tratemos tus datos para tu historial y para proteger el formulario escribiendo a hola@lataberna.es.',
       'Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a hola@lataberna.es. Retirarlo no afecta a la licitud del tratamiento anterior.',
       'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
+      'El restaurante puede entregarte una copia de tus datos y borrarlos: tus reservas se quedan, sin datos personales, para sus estadísticas.',
     ]) {
       expect(text).toContain(sentence);
     }
