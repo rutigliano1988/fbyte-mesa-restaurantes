@@ -1,9 +1,25 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
-/** El iframe de Google Maps solo se carga si el comensal lo pide (sin cookies de terceros por defecto). */
-export function MapEmbed({ src, title, buttonLabel, notice }: { src: string; title: string; buttonLabel: string; notice: string }) {
+/**
+ * El iframe de Google Maps solo se carga si el comensal lo pide (sin cookies de terceros por defecto). El aviso enlaza
+ * a la política de cookies del restaurante.
+ */
+export function MapEmbed({
+  src,
+  title,
+  buttonLabel,
+  notice,
+  policy,
+}: {
+  src: string;
+  title: string;
+  buttonLabel: string;
+  notice: string;
+  policy?: { href: string; label: string };
+}) {
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
@@ -19,7 +35,17 @@ export function MapEmbed({ src, title, buttonLabel, notice }: { src: string; tit
         >
           {buttonLabel}
         </button>
-        <p className="mt-2 text-xs text-neutral-500">{notice}</p>
+        <p className="mt-2 text-xs text-neutral-500">
+          {notice}
+          {policy && (
+            <>
+              {' '}
+              <Link href={policy.href} className="underline hover:no-underline">
+                {policy.label}
+              </Link>
+            </>
+          )}
+        </p>
       </div>
     );
   }

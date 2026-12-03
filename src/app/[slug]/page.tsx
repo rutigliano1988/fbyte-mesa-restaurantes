@@ -11,6 +11,7 @@ import { siteUrl } from '@/lib/env';
 import { getBookingMessages } from '@/lib/i18n/booking';
 import { isLocale, langParam } from '@/lib/i18n/locales';
 import { getMessages } from '@/lib/i18n/messages';
+import { COOKIE_POLICY_TITLE } from '@/lib/legal/cookies';
 import { getPublicMenu, getPublicRestaurant, mediaUrl } from '@/lib/public/data';
 import { bookingPath, directionsUrl, fullAddress, mapEmbedUrl, localeHref, menuPath, menuTabHref, priceLabel } from '@/lib/public/format';
 import { jsonLdScript, restaurantJsonLd } from '@/lib/public/jsonld';
@@ -229,7 +230,13 @@ export default async function RestaurantPage(props: Props) {
             </dl>
             {address && (
               <div className="mt-4">
-                <MapEmbed src={mapEmbedUrl(address)} title={m.mapTitle(r.name)} buttonLabel={m.viewMap} notice={m.mapNotice} />
+                <MapEmbed
+                  src={mapEmbedUrl(address)}
+                  title={m.mapTitle(r.name)}
+                  buttonLabel={m.viewMap}
+                  notice={m.mapNotice}
+                  policy={{ href: localeHref(`/${r.slug}/cookies`, locale), label: COOKIE_POLICY_TITLE[locale] }}
+                />
               </div>
             )}
           </section>

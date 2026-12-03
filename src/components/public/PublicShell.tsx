@@ -5,6 +5,7 @@ import { publicAccentTheme } from '@/lib/color';
 import { getBookingMessages } from '@/lib/i18n/booking';
 import type { Locale } from '@/lib/i18n/locales';
 import { getMessages } from '@/lib/i18n/messages';
+import { COOKIE_POLICY_TITLE } from '@/lib/legal/cookies';
 import { localeHref } from '@/lib/public/format';
 import type { PublicRestaurant } from '@/lib/public/restaurant-schema';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -40,6 +41,9 @@ export function PublicShell({
           </Link>
           <Link href={localeHref(`/${restaurant.slug}/privacidad`, locale)} className="hover:underline">
             {getBookingMessages(locale).privacyTitle}
+          </Link>
+          <Link href={localeHref(`/${restaurant.slug}/cookies`, locale)} className="hover:underline">
+            {COOKIE_POLICY_TITLE[locale]}
           </Link>
         </p>
         <p className="mt-2">
