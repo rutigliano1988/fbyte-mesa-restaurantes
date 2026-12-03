@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { FbyteLegalLinks } from '@/components/legal/FbyteLegalLinks';
 import { Card } from '@/components/ui/Card';
 import { Notice } from '@/components/ui/Notice';
 import { BRAND } from '@/config/brand';
@@ -36,6 +37,7 @@ export default async function RestaurantPanelLayout({
             </p>
           </Card>
         </main>
+        <FbyteLegalLinks className="px-4 pb-8" />
       </>
     );
   }
@@ -64,6 +66,7 @@ export default async function RestaurantPanelLayout({
         </nav>
         <main className="min-w-0 flex-1">{children}</main>
       </div>
+      <FbyteLegalLinks className="px-4 pb-8" />
     </>
   );
 }

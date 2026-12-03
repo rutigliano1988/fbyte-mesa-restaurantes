@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { FbyteLegalLinks } from '@/components/legal/FbyteLegalLinks';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { getMyRestaurants, isPlatformAdmin, requireUser } from '@/lib/auth/guards';
@@ -39,6 +40,7 @@ export default async function PanelIndex() {
           </ul>
         )}
       </main>
+      <FbyteLegalLinks className="px-4 pb-8" />
     </>
   );
 }

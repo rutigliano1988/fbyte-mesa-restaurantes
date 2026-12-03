@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Logo } from '@/components/brand/Logo';
+import { FbyteLegalLinks } from '@/components/legal/FbyteLegalLinks';
 import { buttonClass } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { signOut } from '@/lib/auth/actions';
@@ -85,6 +86,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
       <Card>
         <div className="flex flex-col gap-4">{body}</div>
       </Card>
+      <FbyteLegalLinks />
     </main>
   );
 }
