@@ -164,7 +164,7 @@ export function ReservationForm(props: Props) {
         <FormField label="Hora" name="time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
       </div>
 
-      <p className="text-sm text-muted empty:hidden" role="status">
+      <p className="text-sm text-muted empty:sr-only" role="status">
         {date !== props.date ? 'Cargando los huecos de ese día…' : ''}
       </p>
       {date !== props.date ? null : services.length === 0 ? (
@@ -226,7 +226,7 @@ export function ReservationForm(props: Props) {
         {tableMode === 'keep' && initial.tableIds.map((id) => <input key={id} type="hidden" name="tableIds" value={id} />)}
       </fieldset>
       {/* Región siempre montada: el aviso se anuncia al aparecer. */}
-      <div role="status" className="empty:hidden">
+      <div role="status" className="empty:sr-only">
         {noRoom && (
           <p className="rounded-[6px] border-2 border-ink bg-peach-soft px-4 py-3 text-sm font-medium text-ink">
             No hay hueco: ninguna mesa libre para {partySize} a las {time}. Puedes elegir mesas a mano, cambiar la hora o guardarla sin mesa (saldrá en «Sin mesa
