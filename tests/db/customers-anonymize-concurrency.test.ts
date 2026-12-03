@@ -49,15 +49,25 @@ async function customer(id: string) {
   return (await pool.query('select name, phone, email, marketing_opt_in, anonymized_at from public.customers where id = $1', [id])).rows[0];
 }
 
-/** Una consulta que se queda esperando un bloqueo: devuelve la promesa y si seguía esperando a los 300 ms. */
-async function waiting<T>(query: Promise<T>): Promise<{ result: Promise<T>; waited: boolean }> {
+/**
+ * Lanza una consulta en la conexión `client` y espera (hasta 5 s) a que Postgres la tenga bloqueada esperando a otra
+ * transacción (`pg_blocking_pids`); si no llega a bloquearse, `waited` es false y la prueba falla con un mensaje claro.
+ */
+async function waiting<T>(client: pg.PoolClient, query: Promise<T>): Promise<{ result: Promise<T>; waited: boolean }> {
+  const pid = (client as unknown as { processID: number }).processID;
   let settled = false;
   const result = query.finally(() => {
     settled = true;
   });
   result.catch(() => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  return { result, waited: !settled };
+  let blocked = false;
+  for (let i = 0; i < 100 && !blocked && !settled; i++) {
+    const { rows } = await pool.query('select cardinality(pg_blocking_pids($1::int)) as n', [pid]);
+    blocked = rows[0].n > 0;
+    if (!blocked) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!blocked) throw new Error('La segunda conexión no llegó a quedar bloqueada esperando a la primera.');
+  return { result, waited: blocked && !settled };
 }
 
 /**
@@ -71,7 +81,7 @@ async function raceWithErase(customerId: string, upsert: (c: pg.PoolClient) => P
     await one.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: adminId, role: 'authenticated' })]);
     await one.query('set local role authenticated');
     await one.query('select public.anonymize_customer($1)', [customerId]);
-    const { result, waited } = await waiting(upsert(two));
+    const { result, waited } = await waiting(two, upsert(two));
     await one.query('commit');
     const id = await result;
     await two.query('commit');
@@ -133,7 +143,7 @@ it('anonymize_inactive_customers: no anonimiza a quien reserva después de que e
   try {
     await blocker.query('select 1 from public.reservations where id = $1 for update', [oldReservation]);
     await job.query('set local role service_role');
-    const { result, waited } = await waiting(job.query('select public.anonymize_inactive_customers() as n'));
+    const { result, waited } = await waiting(job, job.query('select public.anonymize_inactive_customers() as n'));
     expect(waited).toBe(true);
     // Mientras tanto, la última reserva para dentro de dos días y confirma (y suelta la reserva antigua).
     await blocker.query(
