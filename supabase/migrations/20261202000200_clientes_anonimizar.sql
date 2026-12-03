@@ -1,6 +1,7 @@
 -- Mesa · Hito 5A · borrar los datos de un cliente (anonimizar): a mano, solo el Administrador, y automáticamente a los
 -- 3 años sin actividad (una vez al día, desde la tarea horaria). La ficha y sus reservas se quedan, sin datos
--- personales, para las estadísticas.
+-- personales, para las estadísticas. Al final, nuevas versiones de upsert_customer y upsert_online_customer para que
+-- una reserva nunca se quede colgada de una ficha que se anonimiza a la vez.
 
 /**
  * Borra los datos personales de un cliente y de sus reservas y descarta sus emails por enviar. Sin comprobaciones:
@@ -87,6 +88,14 @@ begin
      order by x.restaurant_id, x.id
        for update of x skip locked
   loop
+    -- El cursor eligió con la instantánea de su comienzo: si el cliente ha reservado después (y antes de que se
+    -- bloqueara su ficha), no lo vería. Ya bloqueada, se vuelve a comprobar con una sentencia nueva.
+    if exists (
+         select 1 from public.reservations r
+          where r.customer_id = v_customer.id and r.restaurant_id = v_customer.restaurant_id and r.starts_at >= v_cutoff)
+       or public.customer_has_upcoming(v_customer.restaurant_id, v_customer.id, p_now) then
+      continue;
+    end if;
     perform public.anonymize_customer_data(v_customer.restaurant_id, v_customer.id);
     perform public.log_customer_action(v_customer.restaurant_id, v_customer.id, 'auto_anonymized', null, null);
     v_count := v_count + 1;
@@ -186,3 +195,109 @@ revoke execute on function public.anonymize_inactive_customers(timestamptz) from
 grant execute on function public.anonymize_inactive_customers(timestamptz) to service_role;
 revoke execute on function public.is_daily_jobs_hour(timestamptz) from public, anon, authenticated, service_role;
 revoke execute on function public.run_hourly_jobs() from public, anon, authenticated, service_role;
+
+-- Reservas y fichas anonimizadas ---------------------------------------------------------------------------------
+-- upsert_customer (20261127000200_reservas_funciones.sql) y upsert_online_customer (20261128000200_reserva_publica.sql),
+-- con su cuerpo tal cual y un solo cambio: si «Borrar sus datos» (o la tarea diaria) anonimiza la ficha entre la
+-- búsqueda y el update, el update no toca ninguna fila; antes se devolvía igualmente su id y la reserva quedaba
+-- colgada de «Cliente anonimizado» con datos personales. Ahora se vuelve a buscar y, si no hay otra, se crea una ficha
+-- nueva. Misma firma: create or replace conserva sus privilegios (y se repiten los revoke, que no cambian nada).
+
+/**
+ * Busca el cliente por teléfono (E.164) y, si no, por email; si existe, actualiza el nombre y completa los datos
+ * de contacto que le falten; si no, lo crea. Sin ningún dato (walk-in anónimo), null.
+ */
+create or replace function public.upsert_customer(p_restaurant_id uuid, p_name text, p_phone text, p_email text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_name text := nullif(btrim(p_name), '');
+  v_phone text := nullif(btrim(p_phone), '');
+  v_email text := lower(nullif(btrim(p_email), ''));
+  v_id uuid;
+begin
+  for attempt in 1..2 loop
+    v_id := null;
+    if v_phone is not null then
+      select c.id into v_id from public.customers c where c.restaurant_id = p_restaurant_id and c.phone = v_phone;
+    end if;
+    if v_id is null and v_email is not null then
+      select c.id into v_id from public.customers c where c.restaurant_id = p_restaurant_id and c.email = v_email;
+    end if;
+    if v_id is not null then
+      update public.customers c
+         set name = coalesce(v_name, c.name),
+             phone = coalesce(c.phone, case when not exists (
+               select 1 from public.customers o where o.restaurant_id = p_restaurant_id and o.phone = v_phone) then v_phone end),
+             email = coalesce(c.email, case when not exists (
+               select 1 from public.customers o where o.restaurant_id = p_restaurant_id and o.email = v_email) then v_email end)
+       where c.id = v_id and c.restaurant_id = p_restaurant_id and c.anonymized_at is null;
+      if found then
+        return v_id;
+      end if;
+      -- Se anonimizó entre medias (ya sin teléfono ni email): se vuelve a buscar y, si no hay otra, se crea.
+      continue;
+    end if;
+    if v_name is null then
+      return null;
+    end if;
+    -- Si otra reserva crea el mismo cliente a la vez, no se inserta y se vuelve a buscar.
+    insert into public.customers (restaurant_id, name, phone, email)
+    values (p_restaurant_id, v_name, v_phone, v_email)
+    on conflict do nothing
+    returning id into v_id;
+    if v_id is not null then
+      return v_id;
+    end if;
+  end loop;
+  raise exception 'INVALID_INPUT' using errcode = '22023';
+end $$;
+
+/**
+ * Cliente de una reserva online: se busca por email y, si no, por teléfono. No se sobrescriben nombre ni notas; solo
+ * se rellenan el email o el teléfono que falten si no son de otro cliente; marketing_opt_in solo pasa a true. Una ficha
+ * anonimizada no se toca (como en upsert_customer). La ficha sirve para contadores y avisos: los emails van al
+ * contacto que guarda la reserva (lo tecleado), aunque la ficha tenga otro email.
+ */
+create or replace function public.upsert_online_customer(
+  p_restaurant_id uuid, p_name text, p_phone text, p_email text, p_marketing boolean
+) returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  for attempt in 1..2 loop
+    select c.id into v_id from public.customers c where c.restaurant_id = p_restaurant_id and c.email = p_email;
+    if v_id is null then
+      select c.id into v_id from public.customers c where c.restaurant_id = p_restaurant_id and c.phone = p_phone;
+    end if;
+    if v_id is not null then
+      update public.customers c
+         set phone = coalesce(c.phone, case when not exists (
+               select 1 from public.customers o where o.restaurant_id = p_restaurant_id and o.phone = p_phone) then p_phone end),
+             email = coalesce(c.email, case when not exists (
+               select 1 from public.customers o where o.restaurant_id = p_restaurant_id and o.email = p_email) then p_email end),
+             marketing_opt_in = c.marketing_opt_in or coalesce(p_marketing, false),
+             marketing_opt_in_at = case when not c.marketing_opt_in and coalesce(p_marketing, false) then now()
+                                        else c.marketing_opt_in_at end
+       where c.id = v_id and c.restaurant_id = p_restaurant_id and c.anonymized_at is null;
+      if found then
+        return v_id;
+      end if;
+      -- Se anonimizó entre medias (ya sin teléfono ni email): se vuelve a buscar y, si no hay otra, se crea.
+      continue;
+    end if;
+    insert into public.customers (restaurant_id, name, phone, email, marketing_opt_in, marketing_opt_in_at)
+    values (p_restaurant_id, p_name, p_phone, p_email, coalesce(p_marketing, false),
+            case when coalesce(p_marketing, false) then now() end)
+    on conflict do nothing
+    returning id into v_id;
+    if v_id is not null then
+      return v_id;
+    end if;
+  end loop;
+  raise exception 'INVALID_INPUT' using errcode = '22023';
+end $$;
+
+-- Privilegios, como estaban: upsert_customer, para nadie salvo service_role (4A); upsert_online_customer, para nadie (4B).
+revoke execute on function public.upsert_customer(uuid, text, text, text) from public, anon, authenticated;
+revoke execute on function public.upsert_online_customer(uuid, text, text, text, boolean)
+  from public, anon, authenticated, service_role;

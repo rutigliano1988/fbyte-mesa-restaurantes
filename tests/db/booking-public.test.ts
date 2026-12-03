@@ -470,13 +470,17 @@ describe('create_public_reservation', () => {
       expect(await outboxKinds(c, r.id)).toEqual(['customer_confirmed', 'restaurant_new']);
     }));
 
-  it('una ficha anonimizada no se rellena', () =>
+  // Estado forzado: al anonimizar, la ficha se queda sin teléfono ni email, así que no puede volver a coincidir (la
+  // carrera real, en customers-anonymize-concurrency.test.ts, acaba en una ficha nueva). Si aun así coincidiera, la
+  // reserva no se cuelga de ella: no se puede crear otra con ese teléfono y se rechaza.
+  it('una ficha anonimizada no se rellena ni se lleva la reserva', () =>
     tx(async (c) => {
       const { a, slot } = await setup(c);
       const gone = await insertCustomer(c, a, { name: 'Anonimizado', phone: '+34699999990', email: null });
       await c.query('update public.customers set anonymized_at = now() where id = $1', [gone]);
-      await book(c, { at: slot.at, email: 'eva@example.com', phone: '+34699999990', marketing: true });
+      await expectBookingError(c, { at: slot.at, email: 'eva@example.com', phone: '+34699999990', marketing: true }, /INVALID_INPUT/);
       expect((await c.query('select email, marketing_opt_in from public.customers where id = $1', [gone])).rows[0]).toEqual({ email: null, marketing_opt_in: false });
+      expect((await c.query('select count(*)::int as n from public.reservations where customer_id = $1', [gone])).rows[0].n).toBe(0);
     }));
 
   it('el mismo id o la misma huella dos veces: INVALID_INPUT', () =>
