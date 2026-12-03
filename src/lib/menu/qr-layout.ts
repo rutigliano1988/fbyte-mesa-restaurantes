@@ -98,17 +98,19 @@ function isWinAnsi(ch: string): boolean {
 
 /**
  * Las fuentes estándar del PDF (Helvetica) solo saben WinAnsi: «ź» pasa a «z» y lo que no tiene arreglo
- * (por ejemplo, «Ł» o los emojis) se quita.
+ * (por ejemplo, «Ł» o los emojis) se quita o, con `unknown`, se cambia por ese texto (el PDF de los datos de un
+ * cliente usa «?»).
  */
-export function toWinAnsi(text: string): string {
+export function toWinAnsi(text: string, unknown = ''): string {
   let out = '';
   for (const ch of text.normalize('NFC')) {
     if (isWinAnsi(ch)) {
       out += ch;
       continue;
     }
+    // Sin su acento; un acento suelto se queda en nada.
     const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
-    if (base && [...base].every(isWinAnsi)) out += base;
+    out += [...base].every(isWinAnsi) ? base : unknown;
   }
   return out.replace(/\s+/g, ' ').trim();
 }

@@ -58,10 +58,12 @@ describe('PDF con los datos de un cliente', () => {
       'Reservas (2)',
       '24/10/2026 22:00 · 1 persona · No vino · Teléfono',
       'Notas internas: Tarta a las 22:30',
+      'Contacto de la reserva: ana.trabajo@example.com · 699 11 12 22',
       'Página 1 de 1',
     ]) {
       expect(text, fragment).toContain(fragment);
     }
+    expect(text).not.toContain('Algunos caracteres');
   });
 
   it('con muchas reservas ocupa varias páginas, todas numeradas, y no se sale de los márgenes', async () => {
@@ -81,14 +83,21 @@ describe('PDF con los datos de un cliente', () => {
     expect(text).toContain('Nota 119:');
   });
 
-  it('caracteres que las fuentes del PDF no tienen (emojis, otros alfabetos) no lo rompen', async () => {
+  it('lo que las fuentes del PDF no tienen (emojis, otros alfabetos) sale como «?», con un aviso al principio', async () => {
     const bytes = await buildCustomerDataPdf(
-      customerDataDocument({ ...SAMPLE_EXPORT, customer: { ...SAMPLE_EXPORT.customer, name: 'Łukasz 🍕 Ñandú', notes: '寿司 y «tapas»' } }),
+      customerDataDocument({ ...SAMPLE_EXPORT, customer: { ...SAMPLE_EXPORT.customer, name: 'Łukasz 🍕 Ñandú', notes: '寿司\ty «tapas»' } }),
     );
     const text = pdfText(bytes);
-    // Lo que WinAnsi no tiene se quita (la Ł no se descompone); las tildes, la eñe y las comillas latinas se quedan.
-    expect(text).toContain('Datos de ukasz Ñandú');
-    expect(text).toContain('y «tapas»');
+    // La Ł no se descompone y el emoji tampoco: «?». Las tildes, la eñe y las comillas latinas se quedan; el
+    // tabulador pasa a espacio.
+    expect(text).toContain('Datos de ?ukasz ? Ñandú');
+    expect(text).toContain('?? y «tapas»');
     expect(text).not.toContain('🍕');
+    // El aviso, tras la presentación y antes del primer apartado.
+    const lines = text.split('\n');
+    const notice = lines.indexOf('Algunos caracteres no se pueden mostrar en este PDF y aparecen como «?».');
+    expect(notice).toBeGreaterThan(lines.findIndex((l) => l.startsWith('Copia de los datos personales')));
+    expect(notice).toBeLessThan(lines.indexOf('Ficha'));
+    expect((await PDFDocument.load(bytes)).getTitle()).toBe('Datos de ?ukasz ? Ñandú');
   });
 });

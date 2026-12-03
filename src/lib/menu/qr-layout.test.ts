@@ -71,5 +71,6 @@ describe('hoja A4 con 4 tarjetas A6', () => {
     expect(toWinAnsi('Café · Ñandú € «Œuf»')).toBe('Café · Ñandú € «Œuf»');
     expect(toWinAnsi('Crème brûlée')).toBe('Crème brûlée');
     expect(toWinAnsi('Łódź  🍕 Bar')).toBe('ódz Bar');
+    expect(toWinAnsi('Łódź  🍕 Bar', '?')).toBe('?ódz ? Bar');
   });
 });

@@ -9,6 +9,9 @@ export type DataExportReservation = {
   source: ReservationSource;
   notes: string | null;
   internalNotes: string | null;
+  /** Contacto de la reserva: lo que se escribió al reservar (puede no ser el de la ficha). */
+  contactEmail: string | null;
+  contactPhone: string | null;
   /** Cuándo aceptó la política de privacidad (solo en las reservas online). */
   privacyAcceptedMs: number | null;
 };
@@ -40,6 +43,10 @@ export type DocSection = { heading: string; lines: DocLine[] };
 export type DataDocument = { title: string; intro: string[]; sections: DocSection[] };
 
 const line = (text: string, indent = false): DocLine => (indent ? { text, indent } : { text });
+
+/** «email · teléfono», o solo el que haya. */
+const reservationContact = (r: DataExportReservation): string =>
+  [r.contactEmail, r.contactPhone && formatPhoneDisplay(r.contactPhone)].filter(Boolean).join(' · ');
 
 /** Los apartados del PDF del derecho de acceso (art. 15 RGPD): ficha, consentimientos, notas internas y reservas. */
 export function customerDataDocument(input: DataExportInput): DataDocument {
@@ -78,9 +85,11 @@ export function customerDataDocument(input: DataExportInput): DataDocument {
         heading: 'Consentimientos',
         lines: [
           line(
-            c.marketingOptIn && c.marketingOptInMs !== null
-              ? `Comunicaciones comerciales: sí, desde el ${dateTimeInZone(c.marketingOptInMs, tz)}`
-              : 'Comunicaciones comerciales: no',
+            !c.marketingOptIn
+              ? 'Comunicaciones comerciales: no'
+              : c.marketingOptInMs === null
+                ? 'Comunicaciones comerciales: sí (fecha no registrada)'
+                : `Comunicaciones comerciales: sí, desde el ${dateTimeInZone(c.marketingOptInMs, tz)}`,
           ),
           ...(privacy.length === 0
             ? [line('Política de privacidad: no consta que la aceptara en una reserva online.')]
@@ -106,6 +115,7 @@ export function customerDataDocument(input: DataExportInput): DataDocument {
                   `${dateTimeInZone(r.startsMs, tz)} · ${plural(r.partySize, 'persona', 'personas')} · ` +
                     `${STATUS_LABELS_ES[r.status]} · ${SOURCE_LABELS_ES[r.source]}`,
                 ),
+                ...(r.contactEmail || r.contactPhone ? [line(`Contacto de la reserva: ${reservationContact(r)}`, true)] : []),
                 ...(r.notes ? [line(`Notas del cliente: ${r.notes}`, true)] : []),
                 ...(r.internalNotes ? [line(`Notas internas: ${r.internalNotes}`, true)] : []),
               ]),

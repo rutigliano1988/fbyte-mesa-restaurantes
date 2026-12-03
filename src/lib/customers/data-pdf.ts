@@ -10,6 +10,20 @@ const LEADING = 1.45;
 const INDENT = 16;
 const INK = rgb(10 / 255, 19 / 255, 48 / 255);
 const MUTED = rgb(0.35, 0.35, 0.4);
+const MISSING_CHARS_NOTICE = 'Algunos caracteres no se pueden mostrar en este PDF y aparecen como «?».';
+
+/**
+ * Texto para las fuentes estándar del PDF: los espacios raros (tabulador…) pasan a espacio y lo que WinAnsi no tiene
+ * (otros alfabetos, emojis…) sale como «?», para que no desaparezca en silencio.
+ */
+function pdfText(text: string): string {
+  return toWinAnsi(text.replace(/\s/g, ' '), '?');
+}
+
+/** ¿Hay algo que el PDF no puede escribir? Si lo hay, el texto sale distinto con «?» que quitándolo. */
+function hasMissingChars(text: string): boolean {
+  return pdfText(text) !== toWinAnsi(text.replace(/\s/g, ' '));
+}
 
 /**
  * Parte un párrafo en líneas que caben en maxWidth: por palabras y, si una palabra sola no cabe (un email largo),
@@ -57,7 +71,7 @@ class Writer {
     const lineHeight = size * LEADING;
     this.y -= opts.gapBefore ?? 0;
     for (const raw of text.split('\n')) {
-      for (const lineText of wrapText(toWinAnsi(raw), (t) => font.widthOfTextAtSize(t, size), width)) {
+      for (const lineText of wrapText(pdfText(raw), (t) => font.widthOfTextAtSize(t, size), width)) {
         if (this.y - lineHeight < PAGE.margin + SIZE.footer * 3) {
           this.page = this.doc.addPage([PAGE.width, PAGE.height]);
           this.y = PAGE.height - PAGE.margin;
@@ -69,10 +83,15 @@ class Writer {
   }
 }
 
-/** PDF A4 legible con los datos de un cliente: título, presentación y apartados; varias páginas si hace falta. */
+/**
+ * PDF A4 legible con los datos de un cliente: título, presentación y apartados; varias páginas si hace falta. Si algo
+ * sale como «?», lo avisa tras la presentación.
+ */
 export async function buildCustomerDataPdf(document: DataDocument): Promise<Uint8Array> {
+  const texts = [document.title, ...document.intro, ...document.sections.flatMap((s) => [s.heading, ...s.lines.map((l) => l.text)])];
+  const intro = texts.some(hasMissingChars) ? [...document.intro, MISSING_CHARS_NOTICE] : document.intro;
   const doc = await PDFDocument.create();
-  doc.setTitle(toWinAnsi(document.title));
+  doc.setTitle(pdfText(document.title));
   doc.setLanguage('es-ES');
   doc.setCreator(`${BRAND.productName} · ${BRAND.company}`);
   doc.setProducer(BRAND.productName);
@@ -81,7 +100,7 @@ export async function buildCustomerDataPdf(document: DataDocument): Promise<Uint
 
   const w = new Writer(doc);
   w.paragraph(document.title, bold, SIZE.title);
-  for (const [i, text] of document.intro.entries()) w.paragraph(text, regular, SIZE.body, { gapBefore: i === 0 ? 6 : 0 });
+  for (const [i, text] of intro.entries()) w.paragraph(text, regular, SIZE.body, { gapBefore: i === 0 ? 6 : 0 });
   for (const section of document.sections) {
     w.paragraph(section.heading, bold, SIZE.heading, { gapBefore: 14 });
     for (const [i, l] of section.lines.entries()) w.paragraph(l.text, regular, SIZE.body, { indent: l.indent, gapBefore: i === 0 ? 4 : 0 });
@@ -89,7 +108,7 @@ export async function buildCustomerDataPdf(document: DataDocument): Promise<Uint
 
   const pages = doc.getPages();
   for (const [i, page] of pages.entries()) {
-    const footer = toWinAnsi(`${document.title} · Página ${i + 1} de ${pages.length} · ${BRAND.productName}`);
+    const footer = pdfText(`${document.title} · Página ${i + 1} de ${pages.length} · ${BRAND.productName}`);
     page.drawText(footer, { x: PAGE.margin, y: PAGE.margin - SIZE.footer * 2, size: SIZE.footer, font: regular, color: MUTED });
   }
   return doc.save();

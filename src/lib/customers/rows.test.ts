@@ -107,11 +107,23 @@ describe('filas de clientes', () => {
           source: 'phone',
           notes: null,
           internal_notes: 'Interna',
+          contact_email: 'ana.trabajo@example.com',
+          contact_phone: null,
           privacy_accepted_at: null,
         },
       ]),
     ).toEqual([
-      { startsMs: Date.parse('2026-12-24T20:00:00Z'), partySize: 2, status: 'completed', source: 'phone', notes: null, internalNotes: 'Interna', privacyAcceptedMs: null },
+      {
+        startsMs: Date.parse('2026-12-24T20:00:00Z'),
+        partySize: 2,
+        status: 'completed',
+        source: 'phone',
+        notes: null,
+        internalNotes: 'Interna',
+        contactEmail: 'ana.trabajo@example.com',
+        contactPhone: null,
+        privacyAcceptedMs: null,
+      },
     ]);
     expect(
       parseAuditRows([{ id: ID, customer_id: null, action: 'exported_csv', actor_id: ID, rows: 3, created_at: '2026-12-02T09:00:00+00:00' }]),

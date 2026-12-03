@@ -44,15 +44,30 @@ describe('documento del derecho de acceso', () => {
     ]);
   });
 
-  it('notas internas (una línea por párrafo) y reservas de la más reciente a la más antigua, con sus notas', () => {
+  it('notas internas (una línea por párrafo) y reservas de la más reciente a la más antigua, con su contacto y sus notas', () => {
     const doc = customerDataDocument(SAMPLE_EXPORT);
     expect(texts(doc.sections[2].lines)).toEqual(['Prefiere la mesa del fondo.', 'Celíaca: avisar a cocina.']);
     expect(doc.sections[3].lines).toEqual([
       { text: '24/10/2026 22:00 · 1 persona · No vino · Teléfono' },
+      { text: 'Contacto de la reserva: 612 34 56 78', indent: true },
       { text: '20/01/2025 21:00 · 2 personas · Finalizada · Online' },
+      { text: 'Contacto de la reserva: ana.trabajo@example.com · 699 11 12 22', indent: true },
       { text: 'Notas del cliente: Cumpleaños', indent: true },
       { text: 'Notas internas: Tarta a las 22:30', indent: true },
     ]);
+  });
+
+  it('una reserva sin contacto propio no lleva la línea del contacto', () => {
+    const doc = customerDataDocument({
+      ...SAMPLE_EXPORT,
+      reservations: [{ ...SAMPLE_EXPORT.reservations[1], contactEmail: null, contactPhone: null }],
+    });
+    expect(doc.sections[3].lines).toEqual([{ text: '24/10/2026 22:00 · 1 persona · No vino · Teléfono' }]);
+  });
+
+  it('consentimiento comercial sin fecha: «sí (fecha no registrada)»', () => {
+    const doc = customerDataDocument({ ...SAMPLE_EXPORT, customer: { ...SAMPLE_EXPORT.customer, marketingOptIn: true, marketingOptInMs: null } });
+    expect(texts(doc.sections[1].lines)[0]).toBe('Comunicaciones comerciales: sí (fecha no registrada)');
   });
 
   it('sin datos: guiones, «ninguna», «Sin notas.» y «Sin reservas.»; sin razón social, solo el nombre', () => {

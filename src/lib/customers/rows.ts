@@ -184,7 +184,8 @@ export function parseCsvCustomers(rows: unknown): CsvCustomer[] {
     }));
 }
 
-export const EXPORT_RESERVATION_COLUMNS = 'id, starts_at, party_size, status, source, notes, internal_notes, privacy_accepted_at';
+export const EXPORT_RESERVATION_COLUMNS =
+  'id, starts_at, party_size, status, source, notes, internal_notes, contact_email, contact_phone, privacy_accepted_at';
 
 const exportReservationSchema = z.object({
   starts_at: instant,
@@ -193,6 +194,8 @@ const exportReservationSchema = z.object({
   source: z.enum(RESERVATION_SOURCES),
   notes: z.string().nullable(),
   internal_notes: z.string().nullable(),
+  contact_email: z.string().nullable(),
+  contact_phone: z.string().nullable(),
   privacy_accepted_at: maybeInstant,
 });
 
@@ -207,6 +210,8 @@ export function parseExportReservations(rows: unknown): DataExportReservation[] 
       source: r.source,
       notes: r.notes,
       internalNotes: r.internal_notes,
+      contactEmail: r.contact_email,
+      contactPhone: r.contact_phone,
       privacyAcceptedMs: r.privacy_accepted_at,
     }));
 }

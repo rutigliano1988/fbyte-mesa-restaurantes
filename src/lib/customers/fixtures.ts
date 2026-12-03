@@ -25,6 +25,8 @@ export const SAMPLE_EXPORT: DataExportInput = {
       source: 'online',
       notes: 'Cumpleaños',
       internalNotes: 'Tarta a las 22:30',
+      contactEmail: 'ana.trabajo@example.com',
+      contactPhone: '+34699111222',
       privacyAcceptedMs: Date.parse('2025-01-15T11:00:00Z'),
     },
     {
@@ -34,6 +36,8 @@ export const SAMPLE_EXPORT: DataExportInput = {
       source: 'phone',
       notes: null,
       internalNotes: null,
+      contactEmail: null,
+      contactPhone: '+34612345678',
       privacyAcceptedMs: null,
     },
   ],
