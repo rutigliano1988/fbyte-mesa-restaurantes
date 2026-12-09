@@ -1,0 +1,107 @@
+import type { ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PanelContext } from '@/lib/auth/guards';
+import { sampleStats } from '@/lib/stats/fixtures';
+import type { RestaurantStats } from '@/lib/stats/rows';
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/form', () => ({ default: (props: ComponentProps<'form'>) => <form {...props} /> }));
+
+const R = '11111111-1111-4111-8111-111111111111';
+const NBSP = ' ';
+let ctx: PanelContext;
+let stats: RestaurantStats;
+vi.mock('@/lib/auth/guards', () => ({ requirePanelAccess: vi.fn(async () => ctx) }));
+vi.mock('@/lib/customers/data', () => ({
+  getRestaurantFacts: vi.fn(async () => ({ name: 'La Taberna', legalName: null, timeZone: 'Europe/Madrid' })),
+}));
+const getRestaurantStats = vi.fn(async () => stats);
+vi.mock('@/lib/stats/data', () => ({ getRestaurantStats }));
+
+const { requirePanelAccess } = await import('@/lib/auth/guards');
+const { default: StatsPage } = await import('./page');
+
+const context = (role: PanelContext['role'], readOnly = false): PanelContext => ({
+  user: { id: 'u1', email: 'yo@example.com' },
+  restaurant: { id: R, name: 'La Taberna', slug: 'la-taberna', status: 'active' },
+  role,
+  readOnly,
+});
+
+async function render(sp: Record<string, string> = {}) {
+  return renderToStaticMarkup(await StatsPage({ params: Promise.resolve({ restaurantId: R }), searchParams: Promise.resolve(sp) }));
+}
+
+/** La tarjeta (<div>…</div>) de una cifra principal. */
+const card = (html: string, label: string) => html.match(new RegExp(`<dt[^>]*>${label}</dt>.*?</div>`))?.[0] ?? '';
+
+beforeEach(() => {
+  ctx = context('admin');
+  stats = sampleStats();
+  getRestaurantStats.mockClear();
+});
+
+describe('estadísticas: cifras principales', () => {
+  it('pide stats.view y lee el periodo de la URL (fechas a mano o, si no, «Últimos 30 días»)', async () => {
+    await render({ desde: '2026-12-07', hasta: '2026-12-09' });
+    expect(requirePanelAccess).toHaveBeenCalledWith(R, 'stats.view');
+    expect(getRestaurantStats).toHaveBeenCalledWith(R, { preset: null, from: '2026-12-07', to: '2026-12-09' });
+    await render({ periodo: 'nada' });
+    expect(getRestaurantStats).toHaveBeenLastCalledWith(R, expect.objectContaining({ preset: '30' }));
+  });
+
+  it('título del periodo y con qué se compara', async () => {
+    const html = await render({ desde: '2026-12-07', hasta: '2026-12-09' });
+    expect(html).toContain('>Del 07/12/2026 al 09/12/2026</h2>');
+    expect(html).toContain('Se compara con los 3 días anteriores, del 04/12/2026 al 06/12/2026.');
+  });
+
+  it('seis cifras con su valor y su variación en palabras (la flecha, oculta para el lector de pantalla)', async () => {
+    const html = await render();
+    expect(card(html, 'Reservas')).toContain('>12</dd>');
+    expect(card(html, 'Reservas')).toContain(`<span aria-hidden="true">▲ </span><span class="font-bold">Sube un 20${NBSP}%</span><span class="text-muted"> · antes, 10</span>`);
+    expect(card(html, 'Comensales')).toContain('>Igual</span>');
+    expect(card(html, 'Ocupación media')).toContain(`>106${NBSP}%</dd>`);
+    expect(card(html, 'Ocupación media')).toContain(`Sube un 111${NBSP}%`);
+    expect(card(html, 'Tasa de cancelación')).toContain(`>13${NBSP}%</dd>`);
+    expect(card(html, 'Tasa de cancelación')).toContain('>Nuevo</span>');
+    expect(card(html, 'Tasa de cancelación')).toContain('>2 canceladas</dd>');
+    expect(card(html, 'Tasa de no-show')).toContain(`>8${NBSP}%</dd>`);
+    expect(card(html, 'Tasa de no-show')).toContain('>1 no-show</dd>');
+    expect(card(html, 'Antelación media')).toContain('>25 h</dd>');
+    expect(card(html, 'Antelación media')).toContain('>Sin datos para comparar</span><span class="text-muted"> · antes, —</span>');
+    expect(html).toMatch(/<dl class="grid[^"]*">/);
+  });
+
+  it('pendientes ahora, aparte; y la nota de la ocupación (plazas, hasta hoy y por encima del 100 %)', async () => {
+    const html = await render();
+    expect(html).toContain('<span class="font-bold">Pendientes ahora:</span> 1 reserva de este periodo espera confirmación y no cuenta en las cifras.');
+    expect(html).toContain(`href="/panel/${R}/reservas"`);
+    expect(html).toContain('entre las plazas de tus mesas activas (6 plazas). Solo cuenta los servicios hasta hoy.');
+    expect(html).toContain(`Pasa del 100${NBSP}%: alguna mesa se ha usado más de una vez en el mismo servicio.`);
+    stats = { ...sampleStats(), capacity: 0, totals: { ...sampleStats().totals, pending: 0, occupancy: null }, byService: [] };
+    const empty = await render();
+    expect(empty).not.toContain('Pendientes ahora');
+    expect(empty).toContain('Sin mesas activas no podemos calcular la ocupación.');
+    expect(empty).not.toContain('Pasa del 100');
+  });
+
+  it('«Exportar a CSV» (POST con las fechas del periodo) para Administrador y Encargado; FByte en soporte, no', async () => {
+    for (const role of ['admin', 'manager'] as const) {
+      ctx = context(role);
+      const html = await render({ desde: '2026-12-07', hasta: '2026-12-09' });
+      expect(html, role).toContain(`action="/panel/${R}/estadisticas/exportar" method="post"`);
+      expect(html, role).toContain('<input type="hidden" name="desde" value="2026-12-07"/><input type="hidden" name="hasta" value="2026-12-09"/>');
+    }
+    ctx = context('admin', true);
+    const html = await render();
+    expect(html).not.toContain('Exportar a CSV');
+    expect(html).toContain('>Reservas</dt>');
+  });
+
+  it('el aviso si falló la exportación', async () => {
+    expect(await render({ aviso: 'error-exportar' })).toContain('No hemos podido preparar el archivo.');
+    expect(await render()).not.toContain('No hemos podido preparar el archivo.');
+  });
+});
