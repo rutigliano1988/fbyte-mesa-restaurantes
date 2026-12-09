@@ -81,4 +81,47 @@ describe('BarChart', () => {
     expect(html.match(/<rect /g)).toHaveLength(2);
     expect(html.match(/<tr class=/g)).toHaveLength(2);
   });
+
+  describe('etiquetas del eje según el ancho', () => {
+    const axisTexts = (html: string) =>
+      [...html.matchAll(/<text x="([\d.]+)" y="192" text-anchor="middle" font-size="14" class="fill-ink">([^<]*)<\/text>/g)].map((m) => ({
+        x: Number(m[1]),
+        text: m[2],
+      }));
+    const expectInsideAndApart = (html: string) => {
+      const boxes = axisTexts(html).map(({ x, text }) => ({ from: x - ([...text].length * 8.4) / 2, to: x + ([...text].length * 8.4) / 2 }));
+      for (const b of boxes) {
+        expect(b.from).toBeGreaterThanOrEqual(0);
+        expect(b.to).toBeLessThanOrEqual(360);
+      }
+      boxes.slice(1).forEach((b, i) => expect(b.from).toBeGreaterThanOrEqual(boxes[i].to));
+    };
+
+    it('los 7 días de la semana salen enteros', () => {
+      const week = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d, i) => ({ label: d, shortLabel: d, value: i + 1 }));
+      const html = render(week);
+      expect(axisTexts(html).map((t) => t.text)).toEqual(['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']);
+      expectInsideAndApart(html);
+    });
+
+    it('5 servicios con nombres largos: recortados al hueco, dentro del dibujo y sin pisarse; el nombre entero, en la tabla', () => {
+      const names = ['Desayunos de empresa', 'Comida del domingo', 'Cena de Nochebuena', 'Brunch especial', 'Fuera de horario'];
+      const data = names.map((n, i) => ({ label: n, shortLabel: n.length <= 12 ? n : `${n.slice(0, 11)}…`, value: i + 1 }));
+      const html = render(data);
+      const texts = axisTexts(html);
+      expect(texts).toHaveLength(5);
+      expect(texts.some((t) => t.text.endsWith('…'))).toBe(true);
+      expectInsideAndApart(html);
+      expect(html).toContain('>Desayunos de empresa</th>');
+    });
+
+    it('con 366 días sigue aclarando y ninguna etiqueta se sale', () => {
+      const year = Array.from({ length: 366 }, (_, i) => ({ label: `Día ${i}`, shortLabel: '07/12', value: i % 5 }));
+      const html = render(year);
+      const n = axisTexts(html).length;
+      expect(n).toBeGreaterThan(0);
+      expect(n).toBeLessThanOrEqual(12);
+      expectInsideAndApart(html);
+    });
+  });
 });

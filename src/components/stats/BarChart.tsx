@@ -1,4 +1,4 @@
-import { barLayout, chartSummary, labelStep, niceMax, ticks, type ChartDatum } from '@/lib/stats/chart';
+import { axisLabels, barLayout, chartSummary, niceMax, ticks, type ChartDatum } from '@/lib/stats/chart';
 import { formatInt } from '@/lib/stats/format';
 
 // Dibujo en unidades del viewBox. Es estrecho a propósito: en una tarjeta de ~300 px la escala es ~0,85 y una fuente de
@@ -12,8 +12,6 @@ const PLOT_H = HEIGHT - TOP - BOTTOM;
 const FONT = 14;
 /** Ancho aproximado de un carácter a `FONT`. */
 const CHAR_W = 8.4;
-/** Etiquetas del eje como mucho (cada una, «dd/mm», ocupa ~42 unidades). */
-const MAX_AXIS_LABELS = 6;
 
 const focusRing = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy';
 
@@ -47,7 +45,11 @@ export function BarChart({
     { width: plotW, height: PLOT_H, gap: 8 },
     max,
   );
-  const step = labelStep(data.length, MAX_AXIS_LABELS);
+  const axis = axisLabels(
+    data.map((d) => d.shortLabel),
+    plotW / Math.max(1, data.length),
+    CHAR_W,
+  );
   // La cifra va encima de cada barra solo si cabe en su hueco.
   const widestValue = Math.max(...data.map((d) => formatInt(d.value).length), 1) * CHAR_W;
   const showValues = data.length > 0 && plotW / data.length >= widestValue + 4;
@@ -78,13 +80,17 @@ export function BarChart({
               {formatInt(data[i].value)}
             </text>
           ))}
-        {bars.map((b, i) =>
-          i % step === 0 ? (
-            <text key={`l${i}`} x={left + b.x + b.width / 2} y={HEIGHT - 8} textAnchor="middle" fontSize={FONT} className="fill-ink">
-              {data[i].shortLabel}
+        {bars.map((b, i) => {
+          const text = axis[i];
+          const x = left + b.x + b.width / 2;
+          // Ninguna etiqueta se sale del dibujo (las de los extremos, centradas, son las que podrían).
+          const half = ((text ? [...text].length : 0) * CHAR_W) / 2;
+          return text && x - half >= 0 && x + half <= WIDTH ? (
+            <text key={`l${i}`} x={x} y={HEIGHT - 8} textAnchor="middle" fontSize={FONT} className="fill-ink">
+              {text}
             </text>
-          ) : null,
-        )}
+          ) : null;
+        })}
       </svg>
       <details className="text-sm">
         <summary className={`cursor-pointer rounded-[4px] font-bold text-navy ${focusRing}`}>

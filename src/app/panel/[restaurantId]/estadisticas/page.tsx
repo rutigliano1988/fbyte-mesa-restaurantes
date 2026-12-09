@@ -95,7 +95,7 @@ export default async function StatsPage({
             {periodTitle(period)}
           </h2>
           <p className="text-sm text-muted">
-            Días de servicio {rangeText(stats)}. Se compara con {days === 1 ? 'el día anterior' : `los ${days} días anteriores`},{' '}
+            {days === 1 ? 'Día' : 'Días'} de servicio {rangeText(stats)}. Se compara con {days === 1 ? 'el día anterior' : `los ${days} días anteriores`},{' '}
             {rangeText({ from: stats.previousFrom, to: stats.previousTo })}.
           </p>
         </div>

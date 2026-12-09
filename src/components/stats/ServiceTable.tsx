@@ -14,7 +14,7 @@ export function ServiceTable({ services, outside }: { services: readonly StatsSe
   return (
     <div
       role="region"
-      aria-label="Ocupación por servicio"
+      aria-label="Tabla de ocupación por servicio"
       tabIndex={0}
       className="overflow-x-auto rounded-[6px] border-2 border-ink/15 bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy"
     >

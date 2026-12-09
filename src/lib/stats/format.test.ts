@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countText, formatInt, formatLead, formatRatio, monthTitle, variation, variationText } from './format';
 
-const NBSP = ' ';
+const NBSP = '\u00a0';
 
 describe('formatos de las estadísticas', () => {
   it('números y porcentajes en castellano de España (la ocupación puede pasar del 100 %)', () => {

@@ -61,6 +61,8 @@ describe('estadísticas: cifras principales', () => {
     stats = { ...sampleStats(), from: '2026-12-09', to: '2026-12-09', previousFrom: '2026-12-08', previousTo: '2026-12-08' };
     const html = await render({ desde: '2026-12-09', hasta: '2026-12-09' });
     expect(html).toContain('Se compara con el día anterior, el 08/12/2026.');
+    expect(html).toContain('Día de servicio el 09/12/2026.');
+    expect(html).not.toContain('Días de servicio');
     expect(html).not.toContain('1 días');
   });
 
@@ -135,7 +137,7 @@ describe('estadísticas: gráficos, servicios y carta', () => {
 
   it('ocupación por servicio en una tabla con encabezados, en una región con foco', async () => {
     const html = await render();
-    expect(html).toMatch(/<div role="region" aria-label="Ocupación por servicio" tabindex="0" class="[^"]*focus-visible:outline-3/);
+    expect(html).toMatch(/<div role="region" aria-label="Tabla de ocupación por servicio" tabindex="0" class="[^"]*focus-visible:outline-3/);
     for (const header of ['Servicio', 'Reservas', 'Comensales', 'Servicios abiertos', 'Ocupación']) expect(html).toContain(`>${header}</th>`);
     expect(html).toMatch(new RegExp(`>Cena</th><td class="px-3 py-2 text-right">6</td><td class="px-3 py-2 text-right">22</td><td class="px-3 py-2 text-right">3</td><td class="px-3 py-2 text-right font-bold">122${NBSP}%</td>`));
     expect(html).toContain('>Fuera de horario</th><td class="px-3 py-2 text-right">1</td><td class="px-3 py-2 text-right">2</td><td class="px-3 py-2 text-right">—</td>');

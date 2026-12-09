@@ -46,6 +46,24 @@ export function labelStep(count: number, maxLabels = 12): number {
   return Math.max(1, Math.ceil(count / maxLabels));
 }
 
+/** Mínimo de caracteres (con la «…») que dejamos al recortar una etiqueta: menos, ya no se entiende. */
+const MIN_TRIMMED_CHARS = 5;
+
+/**
+ * Etiquetas del eje según el ancho real (`slot`: lo que mide el hueco de cada barra; `charW`: lo que ocupa un carácter).
+ * Si la más larga cabe en su hueco, salen todas; si no, se recortan al hueco con «…» (siempre que queden al menos
+ * `MIN_TRIMMED_CHARS` caracteres); y si ni así caben, se aclaran (una de cada `labelStep`). Devuelve, por barra, el texto o
+ * `null` si esa barra no lleva etiqueta.
+ */
+export function axisLabels(labels: readonly string[], slot: number, charW: number, pad = 4): (string | null)[] {
+  const widest = Math.max(0, ...labels.map((l) => [...l].length));
+  const room = Math.floor((slot - pad) / charW);
+  if (widest <= room) return [...labels];
+  if (room >= MIN_TRIMMED_CHARS) return labels.map((l) => ([...l].length <= room ? l : `${[...l].slice(0, room - 1).join('')}…`));
+  const step = labelStep(labels.length, Math.max(1, Math.floor((slot * labels.length) / (widest * charW + pad))));
+  return labels.map((l, i) => (i % step === 0 ? l : null));
+}
+
 /**
  * Lo que dice el gráfico, para su nombre accesible: «Comensales por día: 40 comensales en total; el máximo, 18
  * (09/12/2026).» Sin datos: «Comensales por día: sin datos en este periodo.»
