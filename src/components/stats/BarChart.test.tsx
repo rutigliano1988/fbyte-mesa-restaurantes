@@ -52,4 +52,33 @@ describe('BarChart', () => {
     expect(html).toContain('aria-label="Comensales por día: sin datos en este periodo."');
     expect(html).toContain('height="0"');
   });
+
+  it('el texto del SVG se lee en un móvil: viewBox estrecho y fuente de 14 unidades', () => {
+    const html = render();
+    expect(html).toContain('viewBox="0 0 360 200"');
+    expect(html).not.toMatch(/font-size="(?:[0-9]|1[0-3])"/);
+  });
+
+  it('con valores altos la marca de 6 cifras cabe en el margen izquierdo', () => {
+    const html = render([{ label: 'Lunes', shortLabel: 'lun', value: 100000 }]);
+    const m = html.match(/<text x="([\d.]+)" y="[\d.]+" text-anchor="end"[^>]*>100\.000<\/text>/);
+    expect(m).not.toBeNull();
+    expect(Number(m![1]) - 7 * 8.4).toBeGreaterThanOrEqual(0);
+  });
+
+  it('con un solo dato la barra no ocupa todo el ancho', () => {
+    const html = render([{ label: 'Lunes', shortLabel: 'lun', value: 5 }]);
+    const w = Number(html.match(/<rect [^>]*width="([\d.]+)"/)![1]);
+    expect(w).toBeLessThanOrEqual(60);
+  });
+
+  it('etiquetas repetidas no repiten claves ni se pierden barras', () => {
+    const dup = [
+      { label: 'Cena', shortLabel: 'Cena', value: 3 },
+      { label: 'Cena', shortLabel: 'Cena', value: 4 },
+    ];
+    const html = render(dup);
+    expect(html.match(/<rect /g)).toHaveLength(2);
+    expect(html.match(/<tr class=/g)).toHaveLength(2);
+  });
 });

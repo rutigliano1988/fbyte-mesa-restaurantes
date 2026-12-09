@@ -1,16 +1,19 @@
 import { barLayout, chartSummary, labelStep, niceMax, ticks, type ChartDatum } from '@/lib/stats/chart';
 import { formatInt } from '@/lib/stats/format';
 
-// Dibujo en unidades del viewBox (se escala al ancho de la tarjeta).
-const WIDTH = 640;
-const HEIGHT = 240;
-const LEFT = 44;
-const TOP = 16;
+// Dibujo en unidades del viewBox. Es estrecho a propósito: en una tarjeta de ~300 px la escala es ~0,85 y una fuente de
+// 14 unidades se lee a ~12 px reales (con un viewBox de 640 quedaba en ~6 px).
+const WIDTH = 360;
+const HEIGHT = 200;
+const TOP = 20;
 const BOTTOM = 28;
-const PLOT_W = WIDTH - LEFT - 8;
+const RIGHT = 8;
 const PLOT_H = HEIGHT - TOP - BOTTOM;
-/** Con pocas barras, la cifra va encima de cada una. */
-const MAX_VALUE_LABELS = 12;
+const FONT = 14;
+/** Ancho aproximado de un carácter a `FONT`. */
+const CHAR_W = 8.4;
+/** Etiquetas del eje como mucho (cada una, «dd/mm», ocupa ~42 unidades). */
+const MAX_AXIS_LABELS = 6;
 
 const focusRing = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy';
 
@@ -35,12 +38,19 @@ export function BarChart({
   valueHeader: string;
 }) {
   const max = niceMax(Math.max(0, ...data.map((d) => d.value)));
+  const tickLabels = ticks(max).map((t) => ({ t, text: formatInt(t) }));
+  // El margen izquierdo se ajusta a la marca más larga («100.000» no se sale).
+  const left = Math.ceil(Math.max(...tickLabels.map((l) => l.text.length)) * CHAR_W) + 12;
+  const plotW = WIDTH - left - RIGHT;
   const bars = barLayout(
     data.map((d) => d.value),
-    { width: PLOT_W, height: PLOT_H, gap: 12 },
+    { width: plotW, height: PLOT_H, gap: 8 },
     max,
   );
-  const step = labelStep(data.length);
+  const step = labelStep(data.length, MAX_AXIS_LABELS);
+  // La cifra va encima de cada barra solo si cabe en su hueco.
+  const widestValue = Math.max(...data.map((d) => formatInt(d.value).length), 1) * CHAR_W;
+  const showValues = data.length > 0 && plotW / data.length >= widestValue + 4;
   const summary = chartSummary(title, data, unit);
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 rounded-[6px] border-2 border-ink/15 bg-white p-4">
@@ -48,29 +58,29 @@ export function BarChart({
         {title}
       </h3>
       <svg role="img" aria-label={summary} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="h-auto w-full">
-        {ticks(max).map((t) => {
+        {tickLabels.map(({ t, text }) => {
           const y = TOP + PLOT_H - (t / max) * PLOT_H;
           return (
             <g key={t}>
-              <line x1={LEFT} x2={WIDTH - 8} y1={y} y2={y} className="stroke-ink/15" strokeWidth={1} />
-              <text x={LEFT - 6} y={y + 4} textAnchor="end" fontSize={12} className="fill-muted">
-                {formatInt(t)}
+              <line x1={left} x2={WIDTH - RIGHT} y1={y} y2={y} className="stroke-ink/15" strokeWidth={1} />
+              <text x={left - 6} y={y + 5} textAnchor="end" fontSize={FONT} className="fill-muted">
+                {text}
               </text>
             </g>
           );
         })}
         {bars.map((b, i) => (
-          <rect key={data[i].label} x={LEFT + b.x} y={TOP + b.y} width={b.width} height={b.height} className="fill-navy" />
+          <rect key={`b${i}`} x={left + b.x} y={TOP + b.y} width={b.width} height={b.height} className="fill-navy" />
         ))}
-        {data.length <= MAX_VALUE_LABELS &&
+        {showValues &&
           bars.map((b, i) => (
-            <text key={data[i].label} x={LEFT + b.x + b.width / 2} y={TOP + b.y - 4} textAnchor="middle" fontSize={12} className="fill-ink font-bold">
+            <text key={`v${i}`} x={left + b.x + b.width / 2} y={TOP + b.y - 4} textAnchor="middle" fontSize={FONT} className="fill-ink font-bold">
               {formatInt(data[i].value)}
             </text>
           ))}
         {bars.map((b, i) =>
           i % step === 0 ? (
-            <text key={data[i].label} x={LEFT + b.x + b.width / 2} y={HEIGHT - 8} textAnchor="middle" fontSize={12} className="fill-ink">
+            <text key={`l${i}`} x={left + b.x + b.width / 2} y={HEIGHT - 8} textAnchor="middle" fontSize={FONT} className="fill-ink">
               {data[i].shortLabel}
             </text>
           ) : null,
@@ -94,8 +104,8 @@ export function BarChart({
               </tr>
             </thead>
             <tbody>
-              {data.map((d) => (
-                <tr key={d.label} className="border-b border-ink/10 last:border-0">
+              {data.map((d, i) => (
+                <tr key={`${i}-${d.label}`} className="border-b border-ink/10 last:border-0">
                   <th scope="row" className="px-3 py-1.5 font-normal">
                     {d.label}
                   </th>

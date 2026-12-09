@@ -22,16 +22,22 @@ export function ticks(max: number): number[] {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Barras verticales repartidas en el ancho: cada una en su hueco, con un margen (como mucho `gap`, y nada si el hueco
- * es estrecho) y una altura proporcional al tope. Coordenadas con 2 decimales como mucho.
+ * Barras verticales repartidas en el ancho: cada una centrada en su hueco, con un margen (como mucho `gap`, y nada si el
+ * hueco es estrecho), un ancho máximo (`maxBar`, por defecto 1/6 del ancho, para que una sola barra no ocupe todo) y una
+ * altura proporcional al tope. Coordenadas con 2 decimales como mucho.
  */
-export function barLayout(values: readonly number[], box: { width: number; height: number; gap?: number }, max = niceMax(Math.max(0, ...values))): Bar[] {
+export function barLayout(
+  values: readonly number[],
+  box: { width: number; height: number; gap?: number; maxBar?: number },
+  max = niceMax(Math.max(0, ...values)),
+): Bar[] {
   if (values.length === 0) return [];
   const slot = box.width / values.length;
   const gap = slot > 8 ? Math.min(box.gap ?? 4, slot * 0.3) : 0;
+  const width = Math.min(slot - gap, box.maxBar ?? box.width / 6);
   return values.map((v, i) => {
     const height = (Math.max(0, v) / max) * box.height;
-    return { x: round2(i * slot + gap / 2), y: round2(box.height - height), width: round2(slot - gap), height: round2(height) };
+    return { x: round2(i * slot + (slot - width) / 2), y: round2(box.height - height), width: round2(width), height: round2(height) };
   });
 }
 

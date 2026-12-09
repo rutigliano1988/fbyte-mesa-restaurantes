@@ -14,12 +14,19 @@ describe('geometría de los gráficos', () => {
 
   it('barras proporcionales al tope, cada una en su hueco con margen', () => {
     expect(barLayout([0, 5, 10], { width: 300, height: 100 })).toEqual([
-      { x: 2, y: 100, width: 96, height: 0 },
-      { x: 102, y: 50, width: 96, height: 50 },
-      { x: 202, y: 0, width: 96, height: 100 },
+      { x: 25, y: 100, width: 50, height: 0 },
+      { x: 125, y: 50, width: 50, height: 50 },
+      { x: 225, y: 0, width: 50, height: 100 },
     ]);
-    expect(barLayout([3], { width: 100, height: 50 }, 6)).toEqual([{ x: 2, y: 25, width: 96, height: 25 }]);
+    expect(barLayout([3], { width: 100, height: 50 }, 6)).toEqual([{ x: 41.67, y: 25, width: 16.67, height: 25 }]);
     expect(barLayout([], { width: 100, height: 50 })).toEqual([]);
+  });
+
+  it('con un solo dato la barra no ocupa todo el ancho: tiene un máximo y va centrada', () => {
+    const [bar] = barLayout([7], { width: 300, height: 100 });
+    expect(bar.width).toBe(50);
+    expect(bar.x).toBe(125);
+    expect(barLayout([7], { width: 300, height: 100, maxBar: 30 })[0]).toMatchObject({ x: 135, width: 30 });
   });
 
   it('con muchas barras (un año) no hay margen y nada se sale del dibujo', () => {
