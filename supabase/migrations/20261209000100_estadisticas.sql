@@ -317,3 +317,71 @@ end $$;
 -- Privilegios: para el panel (la función comprueba el rol); anon y service_role, nada.
 revoke execute on function public.restaurant_stats(uuid, date, date, timestamptz) from public, anon, service_role;
 grant execute on function public.restaurant_stats(uuid, date, date, timestamptz) to authenticated;
+
+-- Métricas globales (FByte) ---------------------------------------------------------------------------------------
+-- Las reservas de todos los restaurantes de dos meses, sin recorrer la tabla entera.
+create index reservations_starts_at_idx on public.reservations (starts_at);
+
+/**
+ * Para la portada de /admin (solo FByte): restaurantes por estado y reservas efectivas (confirmed, seated, completed)
+ * de este mes y del mes pasado (por la fecha de la reserva en Madrid, el mes entero), el reparto por origen y los 5
+ * restaurantes con más reservas de este mes. p_now: para las pruebas.
+ */
+create or replace function public.platform_stats(p_now timestamptz default now())
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_month date;
+  v_result jsonb;
+begin
+  if not public.is_platform_admin() then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  if p_now is null then
+    raise exception 'INVALID_INPUT' using errcode = '22023';
+  end if;
+  v_month := date_trunc('month', p_now at time zone 'Europe/Madrid')::date;
+
+  with eff as materialized (
+    select x.restaurant_id, x.source, (x.starts_at at time zone 'Europe/Madrid')::date >= v_month as this_month
+      from public.reservations x
+     where x.status in ('confirmed', 'seated', 'completed')
+       and x.starts_at >= ((v_month - interval '1 month')::timestamp at time zone 'Europe/Madrid')
+       and x.starts_at < ((v_month + interval '1 month')::timestamp at time zone 'Europe/Madrid')
+  )
+  select jsonb_build_object(
+    'month', v_month,
+    'restaurants', jsonb_build_object(
+      'setup', (select count(*) from public.restaurants r where r.status = 'setup'),
+      'active', (select count(*) from public.restaurants r where r.status = 'active'),
+      'disabled', (select count(*) from public.restaurants r where r.status = 'disabled')
+    ),
+    'this_month', (select count(*) from eff e where e.this_month),
+    'last_month', (select count(*) from eff e where not e.this_month),
+    'by_source', (
+      select jsonb_agg(jsonb_build_object('source', s.source, 'reservations', s.n) order by s.ord)
+        from (
+          select x.source, x.ord, count(e.restaurant_id) as n
+            from unnest(array['online', 'phone', 'walk_in']::public.reservation_source[]) with ordinality x(source, ord)
+            left join eff e on e.source = x.source and e.this_month
+           group by x.source, x.ord
+        ) s
+    ),
+    'top', coalesce((
+      select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'reservations', t.n)
+                       order by t.n desc, t.name collate "C", t.id)
+        from (
+          select r.id, r.name, count(*) as n
+            from eff e join public.restaurants r on r.id = e.restaurant_id
+           where e.this_month
+           group by r.id
+           order by n desc, r.name collate "C", r.id
+           limit 5
+        ) t
+    ), '[]'::jsonb)
+  )
+    into v_result;
+  return v_result;
+end $$;
+
+revoke execute on function public.platform_stats(timestamptz) from public, anon, service_role;
+grant execute on function public.platform_stats(timestamptz) to authenticated;
