@@ -114,4 +114,43 @@ describe('platform_stats', () => {
         { id: ids.Eta, name: 'Eta', reservations: 1 },
       ]);
     }));
+
+  it('sin fecha (null) da INVALID_INPUT', () =>
+    tx(async (c) => {
+      const { fbyte } = await customersSetup(c);
+      await as(c, fbyte);
+      await expectDbError(c, PLATFORM, [null], /INVALID_INPUT/);
+    }));
+
+  it.each([
+    {
+      mes: 'octubre (el cambio de hora a CET es el 25/10)',
+      now: '2026-10-15T12:00:00Z',
+      month: '2026-10-01',
+      first: '2026-09-30T22:30:00Z', // 01/10 00:30 en Madrid (CEST)
+      last: '2026-10-31T22:30:00Z', // 31/10 23:30 en Madrid (CET)
+      before: '2026-09-30T21:30:00Z', // 30/09 23:30: el mes anterior
+      after: '2026-10-31T23:30:00Z', // 01/11 00:30: fuera
+    },
+    {
+      mes: 'marzo (el cambio de hora a CEST es el 29/03)',
+      now: '2026-03-15T12:00:00Z',
+      month: '2026-03-01',
+      first: '2026-02-28T23:30:00Z', // 01/03 00:30 en Madrid (CET)
+      last: '2026-03-31T21:30:00Z', // 31/03 23:30 en Madrid (CEST)
+      before: '2026-02-28T22:30:00Z', // 28/02 23:30: el mes anterior
+      after: '2026-03-31T22:30:00Z', // 01/04 00:30: fuera
+    },
+  ])('mes con cambio de hora, $mes: las 00:30 del día 1 y las 23:30 del último día caen en su mes', ({ now, month, first, last, before, after }) =>
+    tx(async (c) => {
+      const { a, fbyte } = await customersSetup(c);
+      await book(c, a, first);
+      await book(c, a, last);
+      await book(c, a, before);
+      await book(c, a, after);
+      const s = await platform(c, fbyte, now);
+      expect(s.month).toBe(month);
+      expect(s.this_month).toBe(2);
+      expect(s.last_month).toBe(1);
+    }));
 });
