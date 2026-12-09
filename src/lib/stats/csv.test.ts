@@ -17,11 +17,11 @@ describe('CSV de estadísticas', () => {
   });
 
   it('sin días, solo la cabecera (la de «No-shows» no se toma por fórmula: no empieza por «-»)', () => {
-    expect(statsCsv([])).toBe(`﻿${STATS_CSV_HEADER.join(';')}\r\n`);
+    expect(statsCsv([])).toBe(`\uFEFF${STATS_CSV_HEADER.join(';')}\r\n`);
   });
 
   it('excelCsv (el del CSV de clientes) protege cada campo, también la cabecera', () => {
-    expect(excelCsv(['=Total', 'Notas'], [['-3', 'Uno; dos']])).toBe(`﻿'=Total;Notas\r\n'-3;"Uno; dos"\r\n`);
+    expect(excelCsv(['=Total', 'Notas'], [['-3', 'Uno; dos']])).toBe(`\uFEFF'=Total;Notas\r\n'-3;"Uno; dos"\r\n`);
   });
 
   it('nombre del archivo con el slug y las dos fechas', () => {
