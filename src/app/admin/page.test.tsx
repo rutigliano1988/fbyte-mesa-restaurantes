@@ -34,6 +34,7 @@ describe('portada de /admin', () => {
     expect(requirePlatformAdmin).toHaveBeenCalled();
     expect(html.indexOf('>En configuración</span>')).toBeLessThan(html.indexOf('Reservas en todos los restaurantes'));
     expect(html).toContain('<dt class="text-sm font-bold text-muted">Este mes (diciembre de 2026)</dt><dd class="mt-2 text-4xl font-black">120</dd>');
+    expect(html).toContain('<span aria-hidden="true">▲ </span><span class="font-bold">Sube un 20\u00a0%</span><span class="text-muted"> frente al mes pasado</span>');
     expect(html).toContain('<dt class="text-sm font-bold text-muted">Mes pasado (noviembre de 2026)</dt><dd class="mt-2 text-4xl font-black">100</dd>');
   });
 

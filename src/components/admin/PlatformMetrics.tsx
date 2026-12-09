@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/Card';
 import { Notice } from '@/components/ui/Notice';
 import { SOURCE_LABELS_ES } from '@/lib/reservations/codes';
 import { addDays } from '@/lib/reservations/time';
-import { countText, formatInt, monthTitle } from '@/lib/stats/format';
+import { countText, formatInt, monthTitle, variation, variationText } from '@/lib/stats/format';
 import type { PlatformStats } from '@/lib/stats/rows';
 
 const linkClass = 'font-bold text-navy hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy';
@@ -13,6 +13,7 @@ export function PlatformMetrics({ stats }: { stats: PlatformStats | null }) {
   if (!stats) return <Notice tone="error">No hemos podido cargar las métricas de reservas. Recarga la página en un momento.</Notice>;
   const thisMonth = monthTitle(stats.month);
   const lastMonth = monthTitle(addDays(stats.month, -1));
+  const { arrow, text } = variationText(variation(stats.thisMonth, stats.lastMonth));
   return (
     <section aria-labelledby="admin-metrics" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -25,6 +26,11 @@ export function PlatformMetrics({ stats }: { stats: PlatformStats | null }) {
         <Card>
           <dt className="text-sm font-bold text-muted">Este mes ({thisMonth})</dt>
           <dd className="mt-2 text-4xl font-black">{formatInt(stats.thisMonth)}</dd>
+          <dd className="mt-1 text-sm">
+            {arrow && <span aria-hidden="true">{arrow} </span>}
+            <span className="font-bold">{text}</span>
+            <span className="text-muted"> frente al mes pasado</span>
+          </dd>
         </Card>
         <Card>
           <dt className="text-sm font-bold text-muted">Mes pasado ({lastMonth})</dt>

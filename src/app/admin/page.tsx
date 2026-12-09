@@ -16,14 +16,16 @@ type Row = { id: string; name: string; slug: string; status: RestaurantStatus; c
 export default async function AdminHome() {
   await requirePlatformAdmin();
   const supabase = await createClient();
-  const { data } = await supabase.from('restaurants').select('id, name, slug, status, created_at').order('created_at', { ascending: false });
+  // Las dos lecturas van a la vez. Si fallan las métricas, la lista de restaurantes se sigue viendo.
+  const [{ data }, metrics] = await Promise.all([
+    supabase.from('restaurants').select('id, name, slug, status, created_at').order('created_at', { ascending: false }),
+    getPlatformStats().catch((e: unknown) => {
+      console.error('[admin.metricas]', e instanceof Error ? e.message : '(sin mensaje)');
+      return null;
+    }),
+  ]);
   const rows = (data ?? []) as Row[];
   const count = (s: RestaurantStatus) => rows.filter((r) => r.status === s).length;
-  // Si fallan las métricas, la lista de restaurantes se sigue viendo.
-  const metrics = await getPlatformStats().catch((e: unknown) => {
-    console.error('[admin.metricas]', e instanceof Error ? e.message : '(sin mensaje)');
-    return null;
-  });
 
   return (
     <div className="flex flex-col gap-8">
