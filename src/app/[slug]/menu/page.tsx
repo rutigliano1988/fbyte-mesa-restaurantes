@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { LanguageSwitcher } from '@/components/public/LanguageSwitcher';
+import { MenuViewCounter } from '@/components/public/MenuViewCounter';
 import { PublicMenu, type PublicMenuLabels } from '@/components/public/PublicMenu';
 import { PublicShell } from '@/components/public/PublicShell';
 import { isBookingEnabled } from '@/lib/booking/data';
@@ -128,6 +129,8 @@ export default async function PublicMenuPage(props: Props) {
 
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pt-6">
         <h1 className="text-3xl font-extrabold tracking-tight">{m.menuTitle(r.name)}</h1>
+        {/* Estadísticas: una visita a la carta que se ve (sin cookies; solo cuenta). */}
+        {selected && <MenuViewCounter slug={r.slug} menuId={selected.id} />}
 
         {menus.length > 1 && (
           <nav aria-label={m.menuTabs}>
