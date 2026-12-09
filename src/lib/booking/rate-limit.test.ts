@@ -57,17 +57,48 @@ describe('límite de intentos', () => {
 });
 
 describe('límite de visitas a la carta', () => {
-  it('una clave por restaurante, carta y huella, 30 cada hora; la IP no llega a la BD', async () => {
+  it('dos claves: por restaurante, carta y huella (30 cada hora) y otra solo por huella (300 cada hora); la IP no llega a la BD', async () => {
     const rpc = vi.fn(async () => ({ data: true, error: null }));
     const menu = '11111111-1111-4111-8111-111111111111';
     expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(2);
     expect(rpc).toHaveBeenCalledWith('hit_rate_limit', {
       p_key: expect.stringMatching(new RegExp(`^menuview:la-taberna:${menu}:[0-9a-f]{32}$`)),
       p_max_hits: 30,
       p_window_seconds: 3600,
     });
+    expect(rpc).toHaveBeenCalledWith('hit_rate_limit', {
+      p_key: expect.stringMatching(/^menuviewip:[0-9a-f]{32}$/),
+      p_max_hits: 300,
+      p_window_seconds: 3600,
+    });
     expect(JSON.stringify(rpc.mock.calls)).not.toContain('203.0.113.7');
+  });
+
+  it('cambiar el id de la carta en cada petición no evita el límite por huella', async () => {
+    const hits = new Map<string, number>();
+    const rpc = vi.fn(async (_fn: string, args: { p_key: string; p_max_hits: number }) => {
+      const n = (hits.get(args.p_key) ?? 0) + 1;
+      hits.set(args.p_key, n);
+      return { data: n <= args.p_max_hits, error: null };
+    });
+    const admin = { rpc } as unknown as SupabaseClient;
+    let allowed = 0;
+    for (let i = 0; i < 400; i++) {
+      const menu = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+      if (await withinMenuViewLimit(admin, 'la-taberna', menu, '203.0.113.7')) allowed += 1;
+    }
+    expect(allowed).toBe(300);
+  });
+
+  it('si cualquiera de las dos claves se pasa del límite, no cuenta (y suma en las dos)', async () => {
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    const menu = '11111111-1111-4111-8111-111111111111';
     rpc.mockResolvedValueOnce({ data: false, error: null });
+    expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    rpc.mockClear();
+    rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({ data: false, error: null });
     expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
   });
 });
