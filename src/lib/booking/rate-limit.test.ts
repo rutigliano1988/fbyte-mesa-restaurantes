@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 vi.mock('server-only', () => ({}));
 
-const { clientIpFrom, rateLimitKeys, rateLimitSubject, withinRateLimit } = await import('./rate-limit');
+const { clientIpFrom, rateLimitKeys, rateLimitSubject, withinMenuViewLimit, withinRateLimit } = await import('./rate-limit');
 
 beforeEach(() => vi.stubEnv('MANAGE_TOKEN_SECRET', 's'.repeat(32)));
 afterEach(() => vi.unstubAllEnvs());
@@ -53,5 +53,21 @@ describe('límite de intentos', () => {
     expect(JSON.stringify(log.mock.calls)).toContain('57P01');
     expect(JSON.stringify(log.mock.calls)).not.toContain('caída');
     log.mockRestore();
+  });
+});
+
+describe('límite de visitas a la carta', () => {
+  it('una clave por restaurante, carta y huella, 30 cada hora; la IP no llega a la BD', async () => {
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    const menu = '11111111-1111-4111-8111-111111111111';
+    expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('hit_rate_limit', {
+      p_key: expect.stringMatching(new RegExp(`^menuview:la-taberna:${menu}:[0-9a-f]{32}$`)),
+      p_max_hits: 30,
+      p_window_seconds: 3600,
+    });
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain('203.0.113.7');
+    rpc.mockResolvedValueOnce({ data: false, error: null });
+    expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
   });
 });

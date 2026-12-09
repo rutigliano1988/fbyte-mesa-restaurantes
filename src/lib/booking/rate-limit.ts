@@ -19,6 +19,9 @@ export const RATE_LIMITS = {
 /** Cambios de una misma reserva desde su enlace: 5 al día (cancelar no cuenta). */
 export const CHANGE_LIMIT = { max: 5, windowSeconds: 86_400 } as const;
 
+/** Visitas a la carta (Hito 5B): 30 por carta y huella de la IP cada hora. */
+export const MENU_VIEW_LIMIT = { max: 30, windowSeconds: 3_600 } as const;
+
 export type RateLimitAction = keyof typeof RATE_LIMITS;
 
 /** Claves `<acción>:<restaurante>:<huella de la IP>` con su límite. */
@@ -72,6 +75,14 @@ export async function withinRateLimit(admin: SupabaseClient, action: RateLimitAc
  */
 export async function withinChangeLimit(admin: SupabaseClient, slug: string, hash: string): Promise<boolean> {
   return hitAll(admin, 'change', [{ key: `change:${slug}:${secretFingerprint(hash)}`, ...CHANGE_LIMIT }]);
+}
+
+/**
+ * Suma una visita a esa carta desde esa IP (`menuview:<restaurante>:<carta>:<huella de la IP>`) y dice si sigue dentro
+ * de las 30 por hora. Mismo criterio que `withinRateLimit` si la BD falla. La IP nunca llega a la BD.
+ */
+export async function withinMenuViewLimit(admin: SupabaseClient, slug: string, menuId: string, ip: string): Promise<boolean> {
+  return hitAll(admin, 'menuview', [{ key: `menuview:${slug}:${menuId}:${ipFingerprint(rateLimitSubject(ip))}`, ...MENU_VIEW_LIMIT }]);
 }
 
 async function hitAll(admin: SupabaseClient, action: string, limits: { key: string; max: number; windowSeconds: number }[]): Promise<boolean> {
