@@ -80,16 +80,15 @@ export async function withinChangeLimit(admin: SupabaseClient, slug: string, has
 }
 
 /**
- * Suma una visita a dos claves y dice si sigue dentro de las dos: `menuview:<restaurante>:<carta>:<huella de la IP>`
- * (30 por hora) y `menuviewip:<huella de la IP>` (300 por hora, para que cambiar el id de la carta en cada petición no
- * evite el límite). Mismo criterio que `withinRateLimit` si la BD falla. La IP nunca llega a la BD.
+ * Suma una visita y dice si sigue dentro de los dos límites. Primero `menuviewip:<huella de la IP>` (300 por hora);
+ * si ya se ha pasado, corta sin tocar la clave por carta (su restaurante y su id los elige quien llama: cada uno
+ * nuevo insertaría una fila en `rate_limits`). Después `menuview:<restaurante>:<carta>:<huella de la IP>` (30 por
+ * hora). Mismo criterio que `withinRateLimit` si la BD falla. La IP nunca llega a la BD.
  */
 export async function withinMenuViewLimit(admin: SupabaseClient, slug: string, menuId: string, ip: string): Promise<boolean> {
   const fingerprint = ipFingerprint(rateLimitSubject(ip));
-  return hitAll(admin, 'menuview', [
-    { key: `menuview:${slug}:${menuId}:${fingerprint}`, ...MENU_VIEW_LIMIT },
-    { key: `menuviewip:${fingerprint}`, ...MENU_VIEW_IP_LIMIT },
-  ]);
+  if (!(await hitAll(admin, 'menuview', [{ key: `menuviewip:${fingerprint}`, ...MENU_VIEW_IP_LIMIT }]))) return false;
+  return hitAll(admin, 'menuview', [{ key: `menuview:${slug}:${menuId}:${fingerprint}`, ...MENU_VIEW_LIMIT }]);
 }
 
 async function hitAll(admin: SupabaseClient, action: string, limits: { key: string; max: number; windowSeconds: number }[]): Promise<boolean> {

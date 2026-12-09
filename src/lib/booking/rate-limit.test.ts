@@ -91,14 +91,20 @@ describe('límite de visitas a la carta', () => {
     expect(allowed).toBe(300);
   });
 
-  it('si cualquiera de las dos claves se pasa del límite, no cuenta (y suma en las dos)', async () => {
+  it('si la clave por carta se pasa del límite, no cuenta', async () => {
     const rpc = vi.fn(async () => ({ data: true, error: null }));
     const menu = '11111111-1111-4111-8111-111111111111';
-    rpc.mockResolvedValueOnce({ data: false, error: null });
-    expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
-    expect(rpc).toHaveBeenCalledTimes(2);
-    rpc.mockClear();
     rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({ data: false, error: null });
     expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('con la huella agotada, corta antes y no toca la clave por carta', async () => {
+    const rpc = vi.fn(async () => ({ data: false, error: null }));
+    const menu = '11111111-1111-4111-8111-111111111111';
+    expect(await withinMenuViewLimit({ rpc } as unknown as SupabaseClient, 'la-taberna', menu, '203.0.113.7')).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('hit_rate_limit', expect.objectContaining({ p_key: expect.stringMatching(/^menuviewip:/) }));
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain('menuview:la-taberna');
   });
 });

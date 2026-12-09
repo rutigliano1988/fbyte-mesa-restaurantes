@@ -57,7 +57,7 @@ describe('POST /api/menu-view', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('sin Content-Length (o no numérico) lee con tope: corta en cuanto pasa de 512 bytes, sin leer el resto', async () => {
+  it('Content-Length no numérico: lee con tope: corta en cuanto pasa de 512 bytes, sin leer el resto', async () => {
     let pulls = 0;
     const chunk = new TextEncoder().encode('x'.repeat(200));
     const stream = new ReadableStream<Uint8Array>({
@@ -74,6 +74,30 @@ describe('POST /api/menu-view', () => {
       // @ts-expect-error `duplex` lo exige Node para cuerpos en streaming y aún no está en los tipos de RequestInit.
       duplex: 'half',
     });
+    expect((await POST(req)).status).toBe(204);
+    expect(pulls).toBeLessThan(10);
+    expect(withinMenuViewLimit).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('sin la cabecera Content-Length, un flujo grande se corta sin leerlo entero', async () => {
+    let pulls = 0;
+    const chunk = new TextEncoder().encode('x'.repeat(200));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls <= 1000) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const req = new Request('https://mesa.test/api/menu-view', {
+      method: 'POST',
+      body: stream,
+      headers: { 'x-forwarded-for': IP },
+      // @ts-expect-error `duplex` lo exige Node para cuerpos en streaming y aún no está en los tipos de RequestInit.
+      duplex: 'half',
+    });
+    expect(req.headers.get('content-length')).toBeNull();
     expect((await POST(req)).status).toBe(204);
     expect(pulls).toBeLessThan(10);
     expect(withinMenuViewLimit).not.toHaveBeenCalled();
