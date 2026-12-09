@@ -7,6 +7,7 @@ const ITEMS: { path: string; label: string; permission: Permission | null }[] = 
   { path: '', label: 'Inicio', permission: null },
   { path: '/reservas', label: 'Reservas', permission: 'reservations.manage' },
   { path: '/clientes', label: 'Clientes', permission: 'customers.view' },
+  { path: '/estadisticas', label: 'Estadísticas', permission: 'stats.view' },
   { path: '/local', label: 'Local', permission: 'restaurant.edit' },
   // Sala también entra: ahí marca los platos agotados.
   { path: '/menu', label: 'Menú', permission: 'menu.toggle_unavailable' },
