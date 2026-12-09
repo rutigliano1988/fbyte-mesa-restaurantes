@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PlatformMetrics } from '@/components/admin/PlatformMetrics';
 import { buttonClass } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { RestaurantStatus } from '@/lib/auth/guards';
 import { requirePlatformAdmin } from '@/lib/auth/guards';
+import { getPlatformStats } from '@/lib/stats/data';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Restaurantes' };
@@ -17,6 +19,11 @@ export default async function AdminHome() {
   const { data } = await supabase.from('restaurants').select('id, name, slug, status, created_at').order('created_at', { ascending: false });
   const rows = (data ?? []) as Row[];
   const count = (s: RestaurantStatus) => rows.filter((r) => r.status === s).length;
+  // Si fallan las métricas, la lista de restaurantes se sigue viendo.
+  const metrics = await getPlatformStats().catch((e: unknown) => {
+    console.error('[admin.metricas]', e instanceof Error ? e.message : '(sin mensaje)');
+    return null;
+  });
 
   return (
     <div className="flex flex-col gap-8">
@@ -35,6 +42,8 @@ export default async function AdminHome() {
           </Card>
         ))}
       </div>
+
+      <PlatformMetrics stats={metrics} />
 
       {rows.length === 0 ? (
         <Card>
