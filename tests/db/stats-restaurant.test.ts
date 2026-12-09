@@ -195,6 +195,34 @@ describe('restaurant_stats: datos', () => {
       expect(empty.totals).toMatchObject({ reservations: 0, covers: 0, cancellation_rate: null, no_show_rate: null, avg_lead_minutes: null });
     }));
 
+  it('todos los estados por día: cancelled_customer cuenta en canceladas; pending y rejected, en ninguna columna', () =>
+    tx(async (c) => {
+      const { a, admin } = await setup(c);
+      await book(c, a, '2026-11-09 14:00', { partySize: 2 });
+      await book(c, a, '2026-11-09 14:00', { partySize: 3, status: 'cancelled_customer' });
+      await book(c, a, '2026-11-09 14:00', { partySize: 4, status: 'pending' });
+      await book(c, a, '2026-11-09 14:00', { partySize: 5, status: 'rejected' });
+      const s = await stats(c, admin, a, '2026-11-09', '2026-11-09');
+      expect(s.by_day).toEqual([
+        { day: '2026-11-09', reservations: 1, covers: 2, cancelled: 1, no_shows: 0, online: 0, phone: 1, walk_in: 0, menu_views: 0 },
+      ]);
+    }));
+
+  it('la zona horaria de la sesión no cambia los días del periodo ni los servicios abiertos', () =>
+    tx(async (c) => {
+      const { a, admin } = await setup(c);
+      await book(c, a, '2026-09-06 14:00', { partySize: 4 });
+      await c.query("set local timezone = 'America/Santiago'");
+      const s = await stats(c, admin, a, '2026-09-05', '2026-09-08');
+      expect(s.by_day.map((d) => d.day)).toEqual(['2026-09-05', '2026-09-06', '2026-09-07', '2026-09-08']);
+      expect(s.by_day[1]).toMatchObject({ reservations: 1, covers: 4 });
+      expect(s.totals).toMatchObject({ reservations: 1, covers: 4, open_services: 8 });
+      expect(s.by_service.map((x) => [x.name, x.open_services])).toEqual([
+        ['Comida', 4],
+        ['Cena', 4],
+      ]);
+    }));
+
   it('por servicio: reservas, comensales, servicios abiertos hasta hoy y ocupación (también por encima del 100 %)', () =>
     tx(async (c) => {
       const { a, admin } = await setup(c);
