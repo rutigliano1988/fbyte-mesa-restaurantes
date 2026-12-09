@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { BarChart } from '@/components/stats/BarChart';
+import { MenuViews } from '@/components/stats/MenuViews';
 import { PeriodPicker } from '@/components/stats/PeriodPicker';
+import { ServiceTable } from '@/components/stats/ServiceTable';
 import { StatCard } from '@/components/stats/StatCard';
 import { buttonClass } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
@@ -10,10 +13,12 @@ import { todayInTimeZone } from '@/lib/schedule';
 import { getRestaurantStats } from '@/lib/stats/data';
 import { countText, formatInt, formatLead, formatRatio, variation } from '@/lib/stats/format';
 import { parsePeriod, periodDays, periodTitle, rangeText } from '@/lib/stats/period';
+import { coversByDay, coversByService, coversBySource, coversByWeekday } from '@/lib/stats/series';
 
 export const metadata: Metadata = { title: 'Estadísticas' };
 
 const linkClass = 'font-bold text-navy hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-navy';
+const COVERS = { one: 'comensal', many: 'comensales' };
 
 export default async function StatsPage({
   params,
@@ -120,6 +125,54 @@ export default async function StatsPage({
           {overFull && <p className="font-bold text-ink">Pasa del 100{'\u00a0'}%: alguna mesa se ha usado más de una vez en el mismo servicio.</p>}
         </div>
       </section>
+
+      <section aria-labelledby="stats-covers" className="flex flex-col gap-4">
+        <h2 id="stats-covers" className="text-xl font-extrabold">
+          Comensales
+        </h2>
+        {t.covers === 0 ? (
+          <p className="text-muted">No hay comensales en este periodo.</p>
+        ) : (
+          // Cada gráfico, con un tope de ancho: el dibujo es de 360 × 200 y en una tarjeta ancha saldría enorme.
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="mx-auto w-full max-w-[480px] lg:col-span-2">
+              <BarChart id="c-dia" title="Comensales por día" data={coversByDay(stats.byDay)} unit={COVERS} labelHeader="Día" valueHeader="Comensales" />
+            </div>
+            <div className="mx-auto w-full max-w-[480px]">
+              <BarChart
+                id="c-semana"
+                title="Comensales por día de la semana"
+                data={coversByWeekday(stats.byWeekday)}
+                unit={COVERS}
+                labelHeader="Día de la semana"
+                valueHeader="Comensales"
+              />
+            </div>
+            <div className="mx-auto w-full max-w-[480px]">
+              <BarChart
+                id="c-servicio"
+                title="Comensales por servicio"
+                data={coversByService(stats.byService, t.outside)}
+                unit={COVERS}
+                labelHeader="Servicio"
+                valueHeader="Comensales"
+              />
+            </div>
+            <div className="mx-auto w-full max-w-[480px]">
+              <BarChart id="c-origen" title="Comensales por origen" data={coversBySource(stats.bySource)} unit={COVERS} labelHeader="Origen" valueHeader="Comensales" />
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="stats-services" className="flex flex-col gap-3">
+        <h2 id="stats-services" className="text-xl font-extrabold">
+          Ocupación por servicio
+        </h2>
+        <ServiceTable services={stats.byService} outside={t.outside} />
+      </section>
+
+      <MenuViews menus={stats.menus} since={stats.menuViewsSince} />
 
       {canExport && (
         <form method="post" action={`${base}/exportar`} className="flex flex-wrap items-center gap-3">

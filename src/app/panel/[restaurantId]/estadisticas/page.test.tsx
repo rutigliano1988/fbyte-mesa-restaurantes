@@ -112,3 +112,46 @@ describe('estadísticas: cifras principales', () => {
     expect(await render()).not.toContain('No hemos podido preparar el archivo.');
   });
 });
+
+describe('estadísticas: gráficos, servicios y carta', () => {
+  it('cuatro gráficos de comensales (por día, día de la semana, servicio y origen), cada uno con role="img" y «Ver datos»', async () => {
+    const html = await render();
+    for (const title of ['Comensales por día', 'Comensales por día de la semana', 'Comensales por servicio', 'Comensales por origen']) {
+      expect(html, title).toContain(`>${title}</h3>`);
+      expect(html, title).toContain(`<svg role="img" aria-label="${title}: `);
+    }
+    expect(html.match(/>Ver datos<span class="sr-only">/g)).toHaveLength(4);
+    expect(html).toContain('aria-label="Comensales por servicio: 40 comensales en total; el máximo, 22 comensales (Cena)."');
+    expect(html).toContain('>Fuera de horario</th>');
+  });
+
+  it('sin comensales, en lugar de los gráficos lo dice', async () => {
+    const s = sampleStats();
+    stats = { ...s, totals: { ...s.totals, covers: 0 } };
+    const html = await render();
+    expect(html).toContain('No hay comensales en este periodo.');
+    expect(html).not.toContain('<svg');
+  });
+
+  it('ocupación por servicio en una tabla con encabezados, en una región con foco', async () => {
+    const html = await render();
+    expect(html).toMatch(/<div role="region" aria-label="Ocupación por servicio" tabindex="0" class="[^"]*focus-visible:outline-3/);
+    for (const header of ['Servicio', 'Reservas', 'Comensales', 'Servicios abiertos', 'Ocupación']) expect(html).toContain(`>${header}</th>`);
+    expect(html).toMatch(new RegExp(`>Cena</th><td class="px-3 py-2 text-right">6</td><td class="px-3 py-2 text-right">22</td><td class="px-3 py-2 text-right">3</td><td class="px-3 py-2 text-right font-bold">122${NBSP}%</td>`));
+    expect(html).toContain('>Fuera de horario</th><td class="px-3 py-2 text-right">1</td><td class="px-3 py-2 text-right">2</td><td class="px-3 py-2 text-right">—</td>');
+  });
+
+  it('visitas por carta, de más a menos, con desde cuándo se cuentan', async () => {
+    const html = await render();
+    expect(html).toContain('>Visitas a la carta</h2>');
+    expect(html).toContain('Se cuentan desde el 01/12/2026.');
+    const list = html.slice(html.indexOf('<ol'), html.indexOf('</ol>'));
+    expect(list.indexOf('Carta')).toBeLessThan(list.indexOf('Vinos'));
+    expect(list).toContain('>12 visitas</span>');
+    expect(list).toContain('>0 visitas</span>');
+    stats = { ...sampleStats(), menus: [{ id: 'm9', name: 'Vieja', active: false, views: 1 }] };
+    expect(await render()).toContain('Vieja<span class="font-normal text-muted"> (desactivada)</span></span><span>1 visita</span>');
+    stats = { ...sampleStats(), menus: [] };
+    expect(await render()).toContain('Todavía no tienes cartas.');
+  });
+});
