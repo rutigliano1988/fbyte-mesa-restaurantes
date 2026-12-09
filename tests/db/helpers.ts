@@ -447,3 +447,26 @@ export async function auditEntries(c: pg.PoolClient, restaurantId: string): Prom
   );
   return rows;
 }
+
+// Hito 5B ---------------------------------------------------------------------------------------------------------
+
+/** Visitas guardadas de un restaurante (como superusuario), por carta y día: [{ menu_id, day: 'AAAA-MM-DD', views }]. */
+export async function menuViewRows(c: pg.PoolClient, restaurantId: string): Promise<{ menu_id: string; day: string; views: number }[]> {
+  await asSuperuser(c);
+  const { rows } = await c.query<{ menu_id: string; day: string; views: number }>(
+    'select menu_id, day::text as day, views from public.menu_views where restaurant_id = $1 order by day, menu_id',
+    [restaurantId],
+  );
+  return rows;
+}
+
+/** Restaurante publicado para las estadísticas (Madrid o Canarias), sin servicios y con una zona con mesas de 4 y 2 plazas (6 en total). */
+export async function statsRestaurant(c: pg.PoolClient, slug: string, opts: { timezone?: string } = {}): Promise<string> {
+  const id = await insertRestaurant(c, { name: `Rest ${slug}`, slug });
+  await setPublishedFields(c, id);
+  if (opts.timezone) await c.query('update public.restaurants set timezone = $2 where id = $1', [id, opts.timezone]);
+  const zone = await insertZone(c, id);
+  await insertTable(c, id, zone, { name: 'T1', min: 1, max: 4 });
+  await insertTable(c, id, zone, { name: 'T2', min: 1, max: 2 });
+  return id;
+}
