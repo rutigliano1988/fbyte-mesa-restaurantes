@@ -34,7 +34,7 @@ export function restaurantStatsJson() {
       avg_lead_minutes: null,
       outside: { reservations: 0, covers: 0 },
       open_services: 6,
-      occupancy: 0.5,
+      occupancy: 1.1111,
     },
     by_day: [
       { day: '2026-12-07', reservations: 4, covers: 12, cancelled: 1, no_shows: 0, online: 2, phone: 1, walk_in: 1, menu_views: 10 },

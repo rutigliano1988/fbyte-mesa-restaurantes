@@ -33,6 +33,7 @@ export default async function StatsPage({
   const canExport = !ctx.readOnly && ctx.restaurant.status !== 'disabled';
   const t = stats.totals;
   const prev = stats.previous;
+  const days = periodDays(stats);
   const overFull = (t.occupancy ?? 0) > 1 || stats.byService.some((s) => (s.occupancy ?? 0) > 1);
 
   const cards = [
@@ -89,7 +90,7 @@ export default async function StatsPage({
             {periodTitle(period)}
           </h2>
           <p className="text-sm text-muted">
-            Días de servicio {rangeText(stats)}. Se compara con los {periodDays(stats)} días anteriores,{' '}
+            Días de servicio {rangeText(stats)}. Se compara con {days === 1 ? 'el día anterior' : `los ${days} días anteriores`},{' '}
             {rangeText({ from: stats.previousFrom, to: stats.previousTo })}.
           </p>
         </div>
@@ -111,12 +112,12 @@ export default async function StatsPage({
           {stats.capacity > 0 ? (
             <p>
               Ocupación: comensales de cada servicio entre las plazas de tus mesas activas ({countText(stats.capacity, 'plaza', 'plazas')}). Solo
-              cuenta los servicios hasta hoy.
+              cuentan los servicios hasta hoy.
             </p>
           ) : (
             <p>Sin mesas activas no podemos calcular la ocupación.</p>
           )}
-          {overFull && <p className="font-bold text-ink">Pasa del 100{' '}%: alguna mesa se ha usado más de una vez en el mismo servicio.</p>}
+          {overFull && <p className="font-bold text-ink">Pasa del 100{'\u00a0'}%: alguna mesa se ha usado más de una vez en el mismo servicio.</p>}
         </div>
       </section>
 

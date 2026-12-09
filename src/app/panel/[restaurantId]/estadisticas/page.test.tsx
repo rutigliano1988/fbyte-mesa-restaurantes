@@ -9,7 +9,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/form', () => ({ default: (props: ComponentProps<'form'>) => <form {...props} /> }));
 
 const R = '11111111-1111-4111-8111-111111111111';
-const NBSP = ' ';
+const NBSP = '\u00a0';
 let ctx: PanelContext;
 let stats: RestaurantStats;
 vi.mock('@/lib/auth/guards', () => ({ requirePanelAccess: vi.fn(async () => ctx) }));
@@ -57,13 +57,20 @@ describe('estadísticas: cifras principales', () => {
     expect(html).toContain('Se compara con los 3 días anteriores, del 04/12/2026 al 06/12/2026.');
   });
 
+  it('con un periodo de un día, se compara con «el día anterior»', async () => {
+    stats = { ...sampleStats(), from: '2026-12-09', to: '2026-12-09', previousFrom: '2026-12-08', previousTo: '2026-12-08' };
+    const html = await render({ desde: '2026-12-09', hasta: '2026-12-09' });
+    expect(html).toContain('Se compara con el día anterior, el 08/12/2026.');
+    expect(html).not.toContain('1 días');
+  });
+
   it('seis cifras con su valor y su variación en palabras (la flecha, oculta para el lector de pantalla)', async () => {
     const html = await render();
     expect(card(html, 'Reservas')).toContain('>12</dd>');
     expect(card(html, 'Reservas')).toContain(`<span aria-hidden="true">▲ </span><span class="font-bold">Sube un 20${NBSP}%</span><span class="text-muted"> · antes, 10</span>`);
     expect(card(html, 'Comensales')).toContain('>Igual</span>');
     expect(card(html, 'Ocupación media')).toContain(`>106${NBSP}%</dd>`);
-    expect(card(html, 'Ocupación media')).toContain(`Sube un 111${NBSP}%`);
+    expect(card(html, 'Ocupación media')).toContain(`Baja un 5${NBSP}%`);
     expect(card(html, 'Tasa de cancelación')).toContain(`>13${NBSP}%</dd>`);
     expect(card(html, 'Tasa de cancelación')).toContain('>Nuevo</span>');
     expect(card(html, 'Tasa de cancelación')).toContain('>2 canceladas</dd>');
@@ -78,7 +85,7 @@ describe('estadísticas: cifras principales', () => {
     const html = await render();
     expect(html).toContain('<span class="font-bold">Pendientes ahora:</span> 1 reserva de este periodo espera confirmación y no cuenta en las cifras.');
     expect(html).toContain(`href="/panel/${R}/reservas"`);
-    expect(html).toContain('entre las plazas de tus mesas activas (6 plazas). Solo cuenta los servicios hasta hoy.');
+    expect(html).toContain('entre las plazas de tus mesas activas (6 plazas). Solo cuentan los servicios hasta hoy.');
     expect(html).toContain(`Pasa del 100${NBSP}%: alguna mesa se ha usado más de una vez en el mismo servicio.`);
     stats = { ...sampleStats(), capacity: 0, totals: { ...sampleStats().totals, pending: 0, occupancy: null }, byService: [] };
     const empty = await render();
