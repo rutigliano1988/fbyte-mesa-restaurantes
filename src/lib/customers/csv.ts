@@ -27,26 +27,30 @@ export function csvField(value: string): string {
 }
 
 /**
- * CSV para Excel en castellano: UTF-8 con BOM, separado por punto y coma, fechas dd/mm/aaaa en la zona del
- * restaurante y teléfonos como se ven en el panel (los extranjeros, con su prefijo, también protegidos).
+ * CSV para Excel en castellano: UTF-8 con BOM, separado por punto y coma, líneas \r\n y cada campo protegido con
+ * csvField (también la cabecera). Lo usan el CSV de clientes y el de estadísticas.
+ */
+export function excelCsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  const lines = [header, ...rows].map((fields) => fields.map(csvField).join(SEPARATOR));
+  return BOM + lines.join(LINE_END) + LINE_END;
+}
+
+/**
+ * CSV de clientes para Excel en castellano: fechas dd/mm/aaaa en la zona del restaurante y teléfonos como se ven en
+ * el panel (los extranjeros, con su prefijo, también protegidos).
  */
 export function customersCsv(rows: readonly CsvCustomer[], timeZone: string): string {
-  const lines = [CSV_HEADER.join(SEPARATOR)];
-  for (const r of rows) {
-    lines.push(
-      [
-        r.name,
-        r.email ?? '',
-        r.phone ? formatPhoneDisplay(r.phone) : '',
-        r.marketingOptInMs === null ? '' : dateInZone(r.marketingOptInMs, timeZone),
-        String(r.visitsCount),
-        r.lastVisitMs === null ? '' : dateInZone(r.lastVisitMs, timeZone),
-      ]
-        .map(csvField)
-        .join(SEPARATOR),
-    );
-  }
-  return BOM + lines.join(LINE_END) + LINE_END;
+  return excelCsv(
+    CSV_HEADER,
+    rows.map((r) => [
+      r.name,
+      r.email ?? '',
+      r.phone ? formatPhoneDisplay(r.phone) : '',
+      r.marketingOptInMs === null ? '' : dateInZone(r.marketingOptInMs, timeZone),
+      String(r.visitsCount),
+      r.lastVisitMs === null ? '' : dateInZone(r.lastVisitMs, timeZone),
+    ]),
+  );
 }
 
 /** clientes-<slug>-<AAAA-MM-DD>.csv (la fecha, en la zona del restaurante y con guiones: un archivo no admite «/»). */
