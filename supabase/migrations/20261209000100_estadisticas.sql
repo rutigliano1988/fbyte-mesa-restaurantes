@@ -50,7 +50,7 @@ begin
   execute format(
     'create or replace function public.menu_views_since() returns date language sql immutable set search_path = '''' '
     'as $f$ select %L::date $f$',
-    (now() at time zone 'Europe/Madrid')::date);
+    to_char((now() at time zone 'Europe/Madrid')::date, 'YYYY-MM-DD'));
 end $$;
 
 -- Privilegios: el contador, solo service_role; la fecha de inicio, para nadie (la lee restaurant_stats).
