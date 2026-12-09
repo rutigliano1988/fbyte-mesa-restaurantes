@@ -169,3 +169,151 @@ $$;
 revoke execute on function public.stats_open_services(uuid, date, date), public.stats_reservations(uuid, date, date),
   public.stats_summary(uuid, date, date, date, integer)
   from public, anon, authenticated, service_role;
+
+-- Estadísticas del restaurante ------------------------------------------------------------------------------------
+/**
+ * Estadísticas del panel (Administrador y Encargado; FByte en soporte) para los días de servicio de p_from a p_to
+ * (como mucho 366): cifras principales del periodo y del anterior de la misma duración, comensales por día, por día de
+ * la semana, por servicio (con su ocupación) y por origen, y visitas por carta. Solo agregados: nada personal.
+ * «Hoy» es el día de p_now en la zona del restaurante (para las pruebas); la ocupación no cuenta días posteriores.
+ */
+create or replace function public.restaurant_stats(p_restaurant_id uuid, p_from date, p_to date, p_now timestamptz default now())
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_tz text;
+  v_today date;
+  v_prev_from date;
+  v_prev_to date;
+  v_capacity integer;
+  v_result jsonb;
+begin
+  if not (public.has_role(p_restaurant_id, '{admin,manager}') or public.is_platform_admin()) then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  select r.timezone into v_tz from public.restaurants r where r.id = p_restaurant_id;
+  if not found then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  if p_from is null or p_to is null or p_now is null or p_from > p_to or p_to - p_from > 365 then
+    raise exception 'INVALID_INPUT' using errcode = '22023';
+  end if;
+  v_today := (p_now at time zone v_tz)::date;
+  v_prev_to := p_from - 1;
+  v_prev_from := p_from - (p_to - p_from + 1);
+  select coalesce(sum(t.max_capacity), 0)::integer into v_capacity
+    from public.tables t where t.restaurant_id = p_restaurant_id and t.active;
+
+  with cur as materialized (
+    select s.*, s.status in ('confirmed', 'seated', 'completed') as effective
+      from public.stats_reservations(p_restaurant_id, p_from, p_to) s
+  ),
+  views as materialized (
+    select v.menu_id, v.day, v.views
+      from public.menu_views v
+     where v.restaurant_id = p_restaurant_id and v.day between p_from and p_to
+  ),
+  opened as materialized (
+    select o.name, count(*) as n, min(o.start_minute) as start_minute
+      from public.stats_open_services(p_restaurant_id, p_from, least(p_to, v_today)) o
+     group by o.name
+  ),
+  days as (
+    select p_from + d.i as day,
+           count(c.id) filter (where c.effective) as reservations,
+           coalesce(sum(c.party_size) filter (where c.effective), 0) as covers,
+           count(c.id) filter (where c.status in ('cancelled_customer', 'cancelled_restaurant')) as cancelled,
+           count(c.id) filter (where c.status = 'no_show') as no_shows,
+           count(c.id) filter (where c.effective and c.source = 'online') as online,
+           count(c.id) filter (where c.effective and c.source = 'phone') as phone,
+           count(c.id) filter (where c.effective and c.source = 'walk_in') as walk_in
+      from generate_series(0, p_to - p_from) d(i)
+      left join cur c on c.day = p_from + d.i
+     group by d.i
+  ),
+  weekdays as (
+    select w.n as weekday, count(c.id) filter (where c.effective) as reservations,
+           coalesce(sum(c.party_size) filter (where c.effective), 0) as covers
+      from generate_series(1, 7) w(n)
+      left join cur c on extract(isodow from c.day) = w.n
+     group by w.n
+  ),
+  served as (
+    select c.service_name as name, min(c.service_start) as start_minute,
+           count(*) filter (where c.effective) as reservations,
+           coalesce(sum(c.party_size) filter (where c.effective), 0) as covers,
+           coalesce(sum(c.party_size) filter (where c.effective and c.day <= v_today), 0) as past_covers
+      from cur c
+     where c.service_name is not null
+     group by c.service_name
+  ),
+  services as (
+    select coalesce(s.name, o.name) as name, least(s.start_minute, o.start_minute) as start_minute,
+           coalesce(s.reservations, 0) as reservations, coalesce(s.covers, 0) as covers,
+           coalesce(o.n, 0) as open_services,
+           case when coalesce(o.n, 0) > 0 and v_capacity > 0
+             then round(coalesce(s.past_covers, 0)::numeric / (o.n * v_capacity), 4) end as occupancy
+      from served s
+      full join opened o on o.name = s.name
+  ),
+  sources as (
+    select x.source, x.ord, count(c.id) as reservations, coalesce(sum(c.party_size), 0) as covers
+      from unnest(array['online', 'phone', 'walk_in']::public.reservation_source[]) with ordinality x(source, ord)
+      left join cur c on c.source = x.source and c.effective
+     group by x.source, x.ord
+  )
+  select jsonb_build_object(
+    'timezone', v_tz,
+    'today', v_today,
+    'from', p_from,
+    'to', p_to,
+    'previous_from', v_prev_from,
+    'previous_to', v_prev_to,
+    'capacity', v_capacity,
+    'totals', public.stats_summary(p_restaurant_id, p_from, p_to, v_today, v_capacity),
+    'previous', public.stats_summary(p_restaurant_id, v_prev_from, v_prev_to, v_today, v_capacity),
+    'by_day', (
+      select jsonb_agg(jsonb_build_object(
+               'day', d.day, 'reservations', d.reservations, 'covers', d.covers, 'cancelled', d.cancelled,
+               'no_shows', d.no_shows, 'online', d.online, 'phone', d.phone, 'walk_in', d.walk_in,
+               'menu_views', coalesce((select sum(v.views) from views v where v.day = d.day), 0)
+             ) order by d.day)
+        from days d
+    ),
+    'by_weekday', (
+      select jsonb_agg(jsonb_build_object('weekday', w.weekday, 'reservations', w.reservations, 'covers', w.covers)
+                       order by w.weekday)
+        from weekdays w
+    ),
+    'by_service', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'name', s.name, 'reservations', s.reservations, 'covers', s.covers,
+               'open_services', s.open_services, 'occupancy', s.occupancy
+             ) order by s.start_minute, s.name collate "C")
+        from services s
+    ), '[]'::jsonb),
+    'by_source', (
+      select jsonb_agg(jsonb_build_object('source', x.source, 'reservations', x.reservations, 'covers', x.covers)
+                       order by x.ord)
+        from sources x
+    ),
+    'menus', coalesce((
+      select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.names ->> 'es', 'active', m.active, 'views', m.views)
+                       order by m.views desc, m.position, m.id)
+        from (
+          select mm.id, mm.names, mm.active, mm.position, coalesce(sum(v.views), 0) as views
+            from public.menus mm
+            left join views v on v.menu_id = mm.id
+           where mm.restaurant_id = p_restaurant_id
+           group by mm.id
+        ) m
+       where m.active or m.views > 0
+    ), '[]'::jsonb),
+    'menu_views_since', public.menu_views_since()
+  )
+    into v_result;
+  return v_result;
+end $$;
+
+-- Privilegios: para el panel (la función comprueba el rol); anon y service_role, nada.
+revoke execute on function public.restaurant_stats(uuid, date, date, timestamptz) from public, anon, service_role;
+grant execute on function public.restaurant_stats(uuid, date, date, timestamptz) to authenticated;
