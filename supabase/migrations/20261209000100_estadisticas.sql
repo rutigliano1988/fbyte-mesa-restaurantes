@@ -68,9 +68,9 @@ revoke execute on function public.menu_views_since() from public, anon, authenti
 create or replace function public.stats_open_services(p_restaurant_id uuid, p_from date, p_to date)
 returns table (day date, name text, start_minute integer, end_minute integer)
 language sql stable set search_path = '' as $$
-  select g.day::date, d.name, d.start_minute, d.end_minute
-    from generate_series(p_from, p_to, interval '1 day') g(day)
-   cross join lateral public.day_services(p_restaurant_id, g.day::date) d
+  select p_from + g.i, d.name, d.start_minute, d.end_minute
+    from generate_series(0, p_to - p_from) g(i)
+   cross join lateral public.day_services(p_restaurant_id, p_from + g.i) d
 $$;
 
 /**
