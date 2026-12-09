@@ -57,3 +57,115 @@ end $$;
 revoke execute on function public.record_menu_view(text, uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.record_menu_view(text, uuid, timestamptz) to service_role;
 revoke execute on function public.menu_views_since() from public, anon, authenticated, service_role;
+
+-- Reservas por día de servicio ------------------------------------------------------------------------------------
+-- Auxiliares de restaurant_stats (y de nadie más): las ejecuta su dueño desde ella.
+
+/**
+ * Servicios abiertos de cada día entre p_from y p_to (vacío si p_from > p_to): los del horario de su día de la semana,
+ * salvo cierre (ninguno) u horario especial (los suyos), como day_services.
+ */
+create or replace function public.stats_open_services(p_restaurant_id uuid, p_from date, p_to date)
+returns table (day date, name text, start_minute integer, end_minute integer)
+language sql stable set search_path = '' as $$
+  select g.day::date, d.name, d.start_minute, d.end_minute
+    from generate_series(p_from, p_to, interval '1 day') g(day)
+   cross join lateral public.day_services(p_restaurant_id, g.day::date) d
+$$;
+
+/**
+ * Las reservas de los días de servicio de p_from a p_to, con su día de servicio (como serviceDateOf de
+ * src/lib/reservations/day.ts: las de madrugada que caen en un servicio de la víspera que pasa de medianoche son de la
+ * víspera) y su servicio (null: «Fuera de horario», en su día natural). Horas de pared en la zona del restaurante, así
+ * que el cambio de hora no mueve nada. lead_minutes: antelación (nunca negativa); null en los walk-in.
+ */
+create or replace function public.stats_reservations(p_restaurant_id uuid, p_from date, p_to date)
+returns table (
+  id uuid, day date, service_name text, service_start integer, status public.reservation_status,
+  source public.reservation_source, party_size integer, lead_minutes numeric
+) language sql stable set search_path = '' as $$
+  with tz as (
+    select r.timezone as name from public.restaurants r where r.id = p_restaurant_id
+  ),
+  -- Materializada: se calcula una vez (incluida la víspera de p_from) y se une por día.
+  ds as materialized (
+    select * from public.stats_open_services(p_restaurant_id, p_from - 1, p_to)
+  ),
+  res as (
+    select x.id, x.status, x.source, x.party_size::integer as party_size, x.starts_at, x.created_at,
+           (x.starts_at at time zone tz.name)::date as d,
+           (extract(hour from x.starts_at at time zone tz.name) * 60
+            + extract(minute from x.starts_at at time zone tz.name))::integer as m
+      from public.reservations x, tz
+     where x.restaurant_id = p_restaurant_id
+       -- Del inicio de p_from a las 06:00 del día siguiente a p_to (lo más tarde que acaba un servicio).
+       and x.starts_at >= (p_from::timestamp at time zone tz.name)
+       and x.starts_at < (((p_to + 1)::timestamp + interval '6 hours') at time zone tz.name)
+  ),
+  placed as (
+    select distinct on (r.id)
+           r.id, r.status, r.source, r.party_size, r.starts_at, r.created_at,
+           case when y.day is not null then y.day else r.d end as day,
+           coalesce(y.name, t.name) as service_name,
+           coalesce(y.start_minute, t.start_minute) as service_start
+      from res r
+      left join ds y on y.day = r.d - 1 and r.m + 1440 >= y.start_minute and r.m + 1440 < y.end_minute
+      left join ds t on t.day = r.d and r.m >= t.start_minute and r.m < t.end_minute
+     order by r.id, y.start_minute, t.start_minute
+  )
+  select p.id, p.day, p.service_name, p.service_start, p.status, p.source, p.party_size,
+         case when p.source <> 'walk_in' then greatest(extract(epoch from p.starts_at - p.created_at) / 60, 0) end
+    from placed p
+   where p.day between p_from and p_to
+$$;
+
+/**
+ * Cifras principales de un periodo: reservas y comensales efectivos (confirmed, seated, completed), canceladas,
+ * no-shows, pendientes, tasas, antelación media (minutos, sin walk-in), fuera de horario y ocupación media: comensales
+ * efectivos de los servicios abiertos hasta p_today / (servicios abiertos hasta p_today × p_capacity plazas). Las
+ * tasas y la ocupación, de 0 a 1 con 4 decimales (la ocupación puede pasar de 1); null si no hay base.
+ */
+create or replace function public.stats_summary(p_restaurant_id uuid, p_from date, p_to date, p_today date, p_capacity integer)
+returns jsonb language sql stable set search_path = '' as $$
+  with r as (
+    select s.*, s.status in ('confirmed', 'seated', 'completed') as effective
+      from public.stats_reservations(p_restaurant_id, p_from, p_to) s
+  ),
+  agg as (
+    select count(*) filter (where r.effective) as reservations,
+           coalesce(sum(r.party_size) filter (where r.effective), 0) as covers,
+           count(*) filter (where r.status in ('cancelled_customer', 'cancelled_restaurant')) as cancelled,
+           count(*) filter (where r.status = 'no_show') as no_shows,
+           count(*) filter (where r.status = 'pending') as pending,
+           avg(r.lead_minutes) filter (where r.effective and r.source <> 'walk_in') as lead,
+           count(*) filter (where r.effective and r.service_name is null) as outside_reservations,
+           coalesce(sum(r.party_size) filter (where r.effective and r.service_name is null), 0) as outside_covers,
+           coalesce(sum(r.party_size) filter (where r.effective and r.service_name is not null and r.day <= p_today), 0)
+             as service_covers
+      from r
+  ),
+  opened as (
+    select count(*) as n from public.stats_open_services(p_restaurant_id, p_from, least(p_to, p_today))
+  )
+  select jsonb_build_object(
+    'reservations', a.reservations,
+    'covers', a.covers,
+    'cancelled', a.cancelled,
+    'no_shows', a.no_shows,
+    'pending', a.pending,
+    'cancellation_rate', case when a.reservations + a.cancelled + a.no_shows > 0
+      then round(a.cancelled::numeric / (a.reservations + a.cancelled + a.no_shows), 4) end,
+    'no_show_rate', case when a.reservations + a.no_shows > 0
+      then round(a.no_shows::numeric / (a.reservations + a.no_shows), 4) end,
+    'avg_lead_minutes', round(a.lead),
+    'outside', jsonb_build_object('reservations', a.outside_reservations, 'covers', a.outside_covers),
+    'open_services', o.n,
+    'occupancy', case when o.n > 0 and p_capacity > 0
+      then round(a.service_covers::numeric / (o.n * p_capacity), 4) end
+  )
+    from agg a, opened o
+$$;
+
+revoke execute on function public.stats_open_services(uuid, date, date), public.stats_reservations(uuid, date, date),
+  public.stats_summary(uuid, date, date, date, integer)
+  from public, anon, authenticated, service_role;

@@ -470,3 +470,22 @@ export async function statsRestaurant(c: pg.PoolClient, slug: string, opts: { ti
   await insertTable(c, id, zone, { name: 'T2', min: 1, max: 2 });
   return id;
 }
+
+/** Cierre (closed) u horario especial (custom, con sus servicios) entre dos fechas. */
+export async function insertException(
+  c: pg.PoolClient,
+  restaurantId: string,
+  e: { from: string; to?: string; kind?: 'closed' | 'custom'; services?: { name: string; start_minute: number; end_minute: number }[] },
+): Promise<void> {
+  await asSuperuser(c);
+  await c.query(
+    'insert into public.schedule_exceptions (restaurant_id, date_from, date_to, kind, custom_services) values ($1, $2, $3, $4, $5)',
+    [restaurantId, e.from, e.to ?? e.from, e.kind ?? 'closed', JSON.stringify(e.services ?? [])],
+  );
+}
+
+/** Pone a mano cuándo se creó una reserva (para la antelación). */
+export async function setCreatedAt(c: pg.PoolClient, reservationId: string, createdAt: string): Promise<void> {
+  await asSuperuser(c);
+  await c.query('update public.reservations set created_at = $2::timestamptz where id = $1', [reservationId, createdAt]);
+}
