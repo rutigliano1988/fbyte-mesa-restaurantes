@@ -15,7 +15,7 @@ export function MenuViews({ menus, since }: { menus: readonly StatsMenu[]; since
         </p>
       </div>
       {menus.length === 0 ? (
-        <p className="text-muted">Todavía no tienes cartas.</p>
+        <p className="text-muted">No hay visitas a la carta en este periodo.</p>
       ) : (
         <ol className="flex flex-col rounded-[6px] border-2 border-ink/15 bg-white">
           {menus.map((m) => (

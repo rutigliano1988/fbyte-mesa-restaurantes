@@ -154,6 +154,6 @@ describe('estadísticas: gráficos, servicios y carta', () => {
     stats = { ...sampleStats(), menus: [{ id: 'm9', name: 'Vieja', active: false, views: 1 }] };
     expect(await render()).toContain('Vieja<span class="font-normal text-muted"> (desactivada)</span></span><span>1 visita</span>');
     stats = { ...sampleStats(), menus: [] };
-    expect(await render()).toContain('Todavía no tienes cartas.');
+    expect(await render()).toContain('No hay visitas a la carta en este periodo.');
   });
 });
