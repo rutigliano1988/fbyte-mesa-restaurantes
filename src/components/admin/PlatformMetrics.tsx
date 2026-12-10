@@ -24,12 +24,12 @@ export function PlatformMetrics({ stats }: { stats: PlatformStats | null }) {
       </div>
       <dl className="grid gap-4 sm:grid-cols-2">
         <Card>
-          <dt className="text-sm font-bold text-muted">Este mes ({thisMonth})</dt>
+          <dt className="text-sm font-bold text-muted">Este mes ({thisMonth}, en curso)</dt>
           <dd className="mt-2 text-4xl font-black">{formatInt(stats.thisMonth)}</dd>
           <dd className="mt-1 text-sm">
             {arrow && <span aria-hidden="true">{arrow} </span>}
             <span className="font-bold">{text}</span>
-            <span className="text-muted"> frente al mes pasado</span>
+            <span className="text-muted"> frente al mes pasado completo</span>
           </dd>
         </Card>
         <Card>
