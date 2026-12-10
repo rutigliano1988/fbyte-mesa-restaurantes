@@ -15,6 +15,8 @@ type LocalFacts = {
   article: (letter: string) => string;
   /** Hito 5A: el restaurante puede entregar los datos y borrarlos. */
   copyAndErase: string;
+  /** Hito 5B: contar las visitas a la carta con la huella de la IP. */
+  menuViews: string;
 };
 
 /** Lo que cambia con el idioma: subencargados, plazos, EE. UU., Fráncfort, alergias, decisiones automatizadas y la cita del art. 6.1. */
@@ -29,6 +31,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'No tomamos decisiones automatizadas sobre ti.',
     article: (l) => `art. 6.1.${l} RGPD`,
     copyAndErase: 'El restaurante puede entregarte una copia de tus datos y borrarlos',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Contar las visitas a la carta sin cookies y evitar abusos: al abrir la carta calculamos una huella de tu IP',
   },
   en: {
     processors: 'Supabase (EU), Vercel, Resend and Cloudflare (Turnstile)',
@@ -40,6 +44,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'We do not make automated decisions about you.',
     article: (l) => `Art. 6(1)(${l}) GDPR`,
     copyAndErase: 'The restaurant can give you a copy of your data and erase it',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Counting visits to the menu without cookies and preventing abuse: when you open the menu we calculate a fingerprint of your IP address',
   },
   ca: {
     processors: 'Supabase (UE), Vercel, Resend i Cloudflare (Turnstile)',
@@ -51,6 +57,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'No prenem decisions automatitzades sobre tu.',
     article: (l) => `art. 6.1.${l} RGPD`,
     copyAndErase: 'El restaurant et pot lliurar una còpia de les teves dades i esborrar-les',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Comptar les visites a la carta sense cookies i evitar abusos: en obrir la carta calculem una empremta de la teva IP',
   },
   fr: {
     processors: 'Supabase (UE), Vercel, Resend et Cloudflare (Turnstile)',
@@ -62,6 +70,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'Nous ne prenons aucune décision automatisée vous concernant.',
     article: (l) => `art. 6.1.${l} du RGPD`,
     copyAndErase: 'Le restaurant peut vous remettre une copie de vos données et les effacer',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Compter les visites de la carte sans cookies et éviter les abus : à l’ouverture de la carte, nous calculons une empreinte de votre adresse IP',
   },
   de: {
     processors: 'Supabase (EU), Vercel, Resend und Cloudflare (Turnstile)',
@@ -73,6 +83,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'Wir treffen keine automatisierten Entscheidungen über Sie.',
     article: (l) => `Art. 6 Abs. 1 lit. ${l} DSGVO`,
     copyAndErase: 'Das Restaurant kann Ihnen eine Kopie Ihrer Daten aushändigen und sie löschen',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Besuche der Speisekarte ohne Cookies zählen und Missbrauch verhindern: Beim Öffnen der Speisekarte berechnen wir einen Fingerabdruck Ihrer IP-Adresse',
   },
   it: {
     processors: 'Supabase (UE), Vercel, Resend e Cloudflare (Turnstile)',
@@ -84,6 +96,8 @@ const LOCAL_FACTS: Record<Locale, LocalFacts> = {
     noAutomated: 'Non prendiamo decisioni automatizzate che ti riguardano.',
     article: (l) => `art. 6, par. 1, lett. ${l}) GDPR`,
     copyAndErase: 'Il ristorante può consegnarti una copia dei tuoi dati e cancellarli',
+    /** Hito 5B: la huella de la IP también cuenta las visitas a la carta. */
+    menuViews: 'Contare le visite al menu senza cookie e prevenire gli abusi: all’apertura del menu calcoliamo un’impronta del tuo indirizzo IP',
   },
 };
 
@@ -109,6 +123,7 @@ describe('política de privacidad de las reservas', () => {
       for (const fact of [local.years, local.hours, local.usa, local.frankfurt, local.allergies]) expect(text, `${locale}: ${fact}`).toMatch(asWords(fact));
       expect(text, `${locale}: decisiones automatizadas`).toContain(local.noAutomated);
       expect(text, `${locale}: entregar y borrar`).toContain(local.copyAndErase);
+      expect(text, `${locale}: visitas a la carta`).toContain(local.menuViews);
       expect(text, locale).not.toMatch(UNTRUE);
       // El campo de notas se llama igual que en el formulario.
       const notesLabel = getBookingMessages(locale).notes.replace(/\s*\(.*\)$/, '');
@@ -128,6 +143,7 @@ describe('política de privacidad de las reservas', () => {
       'Puedes oponerte en cualquier momento a que tratemos tus datos para tu historial y para proteger el formulario escribiendo a hola@lataberna.es.',
       'Puedes retirar tu consentimiento a las comunicaciones comerciales cuando quieras escribiendo a hola@lataberna.es. Retirarlo no afecta a la licitud del tratamiento anterior.',
       'También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).',
+      'Contar las visitas a la carta sin cookies y evitar abusos: al abrir la carta calculamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Base legal: el interés legítimo en medir el uso de la carta y en la seguridad del servicio (art. 6.1.f RGPD).',
       'El restaurante puede entregarte una copia de tus datos y borrarlos: tus reservas se quedan, sin datos personales, para sus estadísticas.',
     ]) {
       expect(text).toContain(sentence);

@@ -28,7 +28,7 @@ const lines = (...paragraphs: string[]) => paragraphs.join('\n');
  */
 const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   es: (f) => [
-    { heading: 'Qué cubre esta política', body: 'Esta política cubre las reservas y el contacto con el restaurante a través de esta web.' },
+    { heading: 'Qué cubre esta política', body: 'Esta política cubre las reservas, la visita a la carta y el contacto con el restaurante a través de esta web.' },
     { heading: 'Responsable', body: `${f.holder}, con CIF/NIF ${f.taxId}, domicilio en ${f.address} y email ${f.email}.` },
     { heading: 'Encargado del tratamiento', body: `${f.company}, que presta el servicio técnico de reservas al restaurante y solo trata tus datos siguiendo las instrucciones del restaurante.` },
     {
@@ -44,6 +44,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Gestionar tu reserva: confirmarla, recordártela y avisarte de cambios. Base legal: la ejecución de un contrato o la aplicación de medidas precontractuales a petición tuya (art. 6.1.b RGPD).',
         'Llevar tu historial de reservas con el restaurante (visitas, cancelaciones y ausencias) para atenderte mejor. Base legal: el interés legítimo del restaurante (art. 6.1.f RGPD).',
         'Proteger el formulario frente a abusos: Cloudflare Turnstile comprueba tu navegador y tu IP, y en nuestra base de datos solo guardamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Nuestro proveedor de alojamiento (Vercel) guarda la IP en sus registros técnicos durante unos días. Base legal: el interés legítimo en la seguridad del servicio (art. 6.1.f RGPD).',
+        'Contar las visitas a la carta sin cookies y evitar abusos: al abrir la carta calculamos una huella de tu IP de la que no se puede sacar la IP y que se borra en un plazo máximo de 24 horas. Base legal: el interés legítimo en medir el uso de la carta y en la seguridad del servicio (art. 6.1.f RGPD).',
         'Enviarte comunicaciones comerciales del restaurante, solo si lo aceptas. Base legal: tu consentimiento (art. 6.1.a RGPD).',
         'No tomamos decisiones automatizadas sobre ti.',
       ),
@@ -71,7 +72,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     },
   ],
   en: (f) => [
-    { heading: 'What this policy covers', body: 'This policy covers bookings and contact with the restaurant through this website.' },
+    { heading: 'What this policy covers', body: 'This policy covers bookings, visits to the menu and contact with the restaurant through this website.' },
     { heading: 'Controller', body: `${f.holder}, tax ID ${f.taxId}, address ${f.address}, email ${f.email}.` },
     { heading: 'Processor', body: `${f.company}, which provides the booking service to the restaurant and only processes your data on the restaurant’s instructions.` },
     {
@@ -87,6 +88,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Managing your booking: confirming it, reminding you and telling you about changes. Legal basis: performance of a contract or steps taken at your request before entering into one (Art. 6(1)(b) GDPR).',
         'Keeping your booking history with the restaurant (visits, cancellations and no-shows) to serve you better. Legal basis: the restaurant’s legitimate interest (Art. 6(1)(f) GDPR).',
         'Protecting the form against abuse: Cloudflare Turnstile checks your browser and your IP address, and in our database we only store a fingerprint of your IP address, from which the IP address cannot be recovered and which is deleted within 24 hours at the latest. Our hosting provider (Vercel) records the IP address in its technical logs for a few days. Legal basis: legitimate interest in keeping the service secure (Art. 6(1)(f) GDPR).',
+        'Counting visits to the menu without cookies and preventing abuse: when you open the menu we calculate a fingerprint of your IP address, from which the IP address cannot be recovered and which is deleted within 24 hours at the latest. Legal basis: legitimate interest in measuring menu use and in keeping the service secure (Art. 6(1)(f) GDPR).',
         'Sending you marketing from the restaurant, only if you agree. Legal basis: your consent (Art. 6(1)(a) GDPR).',
         'We do not make automated decisions about you.',
       ),
@@ -114,7 +116,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     },
   ],
   ca: (f) => [
-    { heading: 'Què cobreix aquesta política', body: 'Aquesta política cobreix les reserves i el contacte amb el restaurant a través d’aquest web.' },
+    { heading: 'Què cobreix aquesta política', body: 'Aquesta política cobreix les reserves, la visita a la carta i el contacte amb el restaurant a través d’aquest web.' },
     { heading: 'Responsable', body: `${f.holder}, amb CIF/NIF ${f.taxId}, domicili a ${f.address} i correu ${f.email}.` },
     { heading: 'Encarregat del tractament', body: `${f.company}, que presta el servei tècnic de reserves al restaurant i només tracta les teves dades seguint les instruccions del restaurant.` },
     {
@@ -130,6 +132,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Gestionar la teva reserva: confirmar-la, recordar-te-la i avisar-te de canvis. Base legal: l’execució d’un contracte o l’aplicació de mesures precontractuals a petició teva (art. 6.1.b RGPD).',
         'Portar el teu historial de reserves amb el restaurant (visites, cancel·lacions i absències) per atendre’t millor. Base legal: l’interès legítim del restaurant (art. 6.1.f RGPD).',
         'Protegir el formulari d’abusos: Cloudflare Turnstile comprova el teu navegador i la teva IP, i a la nostra base de dades només desem una empremta de la teva IP de la qual no es pot obtenir la IP i que s’esborra en un termini màxim de 24 hores. El nostre proveïdor d’allotjament (Vercel) desa la IP als seus registres tècnics durant uns dies. Base legal: l’interès legítim en la seguretat del servei (art. 6.1.f RGPD).',
+        'Comptar les visites a la carta sense cookies i evitar abusos: en obrir la carta calculem una empremta de la teva IP de la qual no es pot obtenir la IP i que s’esborra en un termini màxim de 24 hores. Base legal: l’interès legítim a mesurar l’ús de la carta i en la seguretat del servei (art. 6.1.f RGPD).',
         'Enviar-te comunicacions comercials del restaurant, només si ho acceptes. Base legal: el teu consentiment (art. 6.1.a RGPD).',
         'No prenem decisions automatitzades sobre tu.',
       ),
@@ -157,7 +160,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     },
   ],
   fr: (f) => [
-    { heading: 'Champ d’application', body: 'Cette politique couvre les réservations et les échanges avec le restaurant via ce site.' },
+    { heading: 'Champ d’application', body: 'Cette politique couvre les réservations, la consultation de la carte et les échanges avec le restaurant via ce site.' },
     { heading: 'Responsable du traitement', body: `${f.holder}, NIF ${f.taxId}, adresse ${f.address}, e-mail ${f.email}.` },
     { heading: 'Sous-traitant', body: `${f.company}, qui fournit le service de réservation au restaurant et ne traite vos données que sur les instructions du restaurant.` },
     {
@@ -173,6 +176,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Gérer votre réservation : la confirmer, vous la rappeler et vous prévenir des changements. Base légale : l’exécution d’un contrat ou de mesures précontractuelles prises à votre demande (art. 6.1.b du RGPD).',
         'Tenir l’historique de vos réservations auprès du restaurant (visites, annulations et absences) pour mieux vous accueillir. Base légale : l’intérêt légitime du restaurant (art. 6.1.f du RGPD).',
         'Protéger le formulaire contre les abus : Cloudflare Turnstile vérifie votre navigateur et votre adresse IP, et notre base de données ne conserve qu’une empreinte de votre adresse IP, qui ne permet pas de retrouver l’adresse IP et qui est effacée dans un délai maximal de 24 heures. Notre hébergeur (Vercel) enregistre l’adresse IP dans ses journaux techniques pendant quelques jours. Base légale : l’intérêt légitime à assurer la sécurité du service (art. 6.1.f du RGPD).',
+        'Compter les visites de la carte sans cookies et éviter les abus : à l’ouverture de la carte, nous calculons une empreinte de votre adresse IP, qui ne permet pas de retrouver l’adresse IP et qui est effacée dans un délai maximal de 24 heures. Base légale : l’intérêt légitime à mesurer l’usage de la carte et à assurer la sécurité du service (art. 6.1.f du RGPD).',
         'Vous envoyer des communications commerciales du restaurant, seulement si vous l’acceptez. Base légale : votre consentement (art. 6.1.a du RGPD).',
         'Nous ne prenons aucune décision automatisée vous concernant.',
       ),
@@ -200,7 +204,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     },
   ],
   de: (f) => [
-    { heading: 'Geltungsbereich', body: 'Diese Datenschutzerklärung gilt für Reservierungen und den Kontakt mit dem Restaurant über diese Website.' },
+    { heading: 'Geltungsbereich', body: 'Diese Datenschutzerklärung gilt für Reservierungen, den Besuch der Speisekarte und den Kontakt mit dem Restaurant über diese Website.' },
     { heading: 'Verantwortlicher', body: `${f.holder}, Steuernummer ${f.taxId}, Anschrift ${f.address}, E-Mail ${f.email}.` },
     { heading: 'Auftragsverarbeiter', body: `${f.company}, das dem Restaurant den Reservierungsdienst bereitstellt und Ihre Daten nur nach Weisung des Restaurants verarbeitet.` },
     {
@@ -216,6 +220,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Verwaltung Ihrer Reservierung: Bestätigung, Erinnerung und Hinweise auf Änderungen. Rechtsgrundlage: Vertragserfüllung oder vorvertragliche Maßnahmen auf Ihre Anfrage (Art. 6 Abs. 1 lit. b DSGVO).',
         'Führung Ihrer Reservierungshistorie beim Restaurant (Besuche, Stornierungen und Nichterscheinen), um Sie besser zu betreuen. Rechtsgrundlage: berechtigtes Interesse des Restaurants (Art. 6 Abs. 1 lit. f DSGVO).',
         'Schutz des Formulars vor Missbrauch: Cloudflare Turnstile prüft Ihren Browser und Ihre IP-Adresse, und in unserer Datenbank speichern wir nur einen Fingerabdruck Ihrer IP-Adresse, aus dem sich die IP-Adresse nicht ermitteln lässt und der spätestens nach 24 Stunden gelöscht wird. Unser Hosting-Anbieter (Vercel) protokolliert die IP-Adresse einige Tage lang in seinen technischen Logs. Rechtsgrundlage: berechtigtes Interesse an der Sicherheit des Dienstes (Art. 6 Abs. 1 lit. f DSGVO).',
+        'Besuche der Speisekarte ohne Cookies zählen und Missbrauch verhindern: Beim Öffnen der Speisekarte berechnen wir einen Fingerabdruck Ihrer IP-Adresse, aus dem sich die IP-Adresse nicht ermitteln lässt und der spätestens nach 24 Stunden gelöscht wird. Rechtsgrundlage: berechtigtes Interesse an der Messung der Nutzung der Speisekarte und an der Sicherheit des Dienstes (Art. 6 Abs. 1 lit. f DSGVO).',
         'Zusendung von Werbung des Restaurants, nur mit Ihrer Einwilligung. Rechtsgrundlage: Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).',
         'Wir treffen keine automatisierten Entscheidungen über Sie.',
       ),
@@ -243,7 +248,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
     },
   ],
   it: (f) => [
-    { heading: 'Ambito', body: 'Questa informativa riguarda le prenotazioni e i contatti con il ristorante tramite questo sito.' },
+    { heading: 'Ambito', body: 'Questa informativa riguarda le prenotazioni, la visita al menu e i contatti con il ristorante tramite questo sito.' },
     { heading: 'Titolare del trattamento', body: `${f.holder}, codice fiscale ${f.taxId}, sede in ${f.address}, email ${f.email}.` },
     { heading: 'Responsabile del trattamento', body: `${f.company}, che fornisce al ristorante il servizio di prenotazione e tratta i tuoi dati solo secondo le istruzioni del ristorante.` },
     {
@@ -259,6 +264,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
         'Gestire la tua prenotazione: confermarla, ricordartela e avvisarti delle modifiche. Base giuridica: l’esecuzione di un contratto o di misure precontrattuali adottate su tua richiesta (art. 6, par. 1, lett. b) GDPR).',
         'Tenere lo storico delle tue prenotazioni presso il ristorante (visite, cancellazioni e mancate presentazioni) per servirti meglio. Base giuridica: il legittimo interesse del ristorante (art. 6, par. 1, lett. f) GDPR).',
         'Proteggere il modulo dagli abusi: Cloudflare Turnstile verifica il tuo browser e il tuo indirizzo IP, e nel nostro database salviamo solo un’impronta del tuo indirizzo IP, da cui non è possibile ricavare l’indirizzo IP e che viene cancellata entro 24 ore al massimo. Il nostro fornitore di hosting (Vercel) registra l’indirizzo IP nei suoi log tecnici per alcuni giorni. Base giuridica: il legittimo interesse alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
+        'Contare le visite al menu senza cookie e prevenire gli abusi: all’apertura del menu calcoliamo un’impronta del tuo indirizzo IP, da cui non è possibile ricavare l’indirizzo IP e che viene cancellata entro 24 ore al massimo. Base giuridica: il legittimo interesse a misurare l’uso del menu e alla sicurezza del servizio (art. 6, par. 1, lett. f) GDPR).',
         'Inviarti comunicazioni commerciali del ristorante, solo se lo accetti. Base giuridica: il tuo consenso (art. 6, par. 1, lett. a) GDPR).',
         'Non prendiamo decisioni automatizzate che ti riguardano.',
       ),
