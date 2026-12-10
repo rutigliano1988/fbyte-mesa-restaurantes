@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barLayout, chartSummary, labelStep, niceMax, ticks } from './chart';
+import { axisLabels, barLayout, chartSummary, labelStep, niceMax, ticks } from './chart';
 
 describe('geometría de los gráficos', () => {
   it('tope del eje: 1, 2 o 5 × 10ⁿ, al menos 1', () => {
@@ -57,5 +57,30 @@ describe('geometría de los gráficos', () => {
     );
     expect(chartSummary('Comensales por día', [{ label: 'x', value: 0 }], unit)).toBe('Comensales por día: sin datos en este periodo.');
     expect(chartSummary('Comensales por día', [], unit)).toBe('Comensales por día: sin datos en este periodo.');
+  });
+});
+
+describe('etiquetas del eje', () => {
+  const six = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+  it('si la más larga cabe en su hueco, salen todas tal cual', () => {
+    expect(axisLabels(['Comida', 'Cena'], 74, 10)).toEqual(['Comida', 'Cena']);
+  });
+
+  it('si no cabe, recorta con «…» las que sobran y deja las cortas', () => {
+    expect(axisLabels(['Mediodía largo', 'Cena'], 104, 10)).toEqual(['Mediodía…', 'Cena']);
+  });
+
+  it('si ni recortadas caben, aclara: una etiqueta de cada tres', () => {
+    expect(axisLabels(six, 34, 10)).toEqual(['Lunes', null, null, 'Jueves', null, null]);
+  });
+
+  it('sin etiquetas, nada; con una sola, sale aunque no quepa', () => {
+    expect(axisLabels([], 34, 10)).toEqual([]);
+    expect(axisLabels(['Fuera de horario'], 34, 10)).toEqual(['Fuera de horario']);
+  });
+
+  it('al recortar no deja un espacio antes de «…»', () => {
+    expect(axisLabels(['Fuera de horario', 'Cena'], 74, 10)).toEqual(['Fuera…', 'Cena']);
   });
 });

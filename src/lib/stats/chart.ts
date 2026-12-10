@@ -59,7 +59,7 @@ export function axisLabels(labels: readonly string[], slot: number, charW: numbe
   const widest = Math.max(0, ...labels.map((l) => [...l].length));
   const room = Math.floor((slot - pad) / charW);
   if (widest <= room) return [...labels];
-  if (room >= MIN_TRIMMED_CHARS) return labels.map((l) => ([...l].length <= room ? l : `${[...l].slice(0, room - 1).join('')}…`));
+  if (room >= MIN_TRIMMED_CHARS) return labels.map((l) => ([...l].length <= room ? l : `${[...l].slice(0, room - 1).join('').trimEnd()}…`));
   const step = labelStep(labels.length, Math.max(1, Math.floor((slot * labels.length) / (widest * charW + pad))));
   return labels.map((l, i) => (i % step === 0 ? l : null));
 }
