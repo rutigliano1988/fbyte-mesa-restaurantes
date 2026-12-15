@@ -155,3 +155,29 @@ describe('política de privacidad de las reservas', () => {
     expect(responsible?.body).toContain('La Taberna de Pepe');
   });
 });
+
+describe('privacidad de la demo', () => {
+  const DEMO = { ...SAMPLE_RESTAURANT, isDemo: true };
+  const FBYTE_FACTS = ['FByte Solutions LLC', 'EIN 35-2988815', '1209 Mountain Road Pl NE, Ste N, Albuquerque, NM 87110, USA', 'info@fbytesolutions.com'];
+
+  it('el responsable es FByte, con su EIN, y no hay un encargado aparte, en los seis idiomas', () => {
+    for (const locale of LOCALES) {
+      const normal = privacySections(SAMPLE_RESTAURANT, locale);
+      const demo = privacySections(DEMO, locale);
+      expect(demo.map((s) => s.heading), locale).toEqual(normal.filter((_, i) => i !== 2).map((s) => s.heading));
+      const responsible = demo[1].body;
+      for (const fact of FBYTE_FACTS) expect(responsible, `${locale}: ${fact}`).toContain(fact);
+      const all = demo.map((s) => s.body).join('\n');
+      for (const invented of ['Taberna Pepe SL', 'B12345674', 'hola@lataberna.es', 'Calle Mayor 1']) expect(all, `${locale}: ${invented}`).not.toContain(invented);
+    }
+  });
+
+  it('la sección que quita es la del encargado del tratamiento', () => {
+    expect(privacySections(SAMPLE_RESTAURANT, 'es')[2].heading).toBe('Encargado del tratamiento');
+    expect(privacySections(SAMPLE_RESTAURANT, 'en')[2].heading).toBe('Processor');
+  });
+
+  it('un restaurante sigue diciendo CIF/NIF', () => {
+    expect(privacySections(SAMPLE_RESTAURANT, 'es').find((s) => s.heading === 'Responsable')?.body).toContain('con CIF/NIF B12345674');
+  });
+});

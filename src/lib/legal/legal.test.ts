@@ -25,3 +25,20 @@ describe('textos legales', () => {
     expect(text).toContain('pertenece a La Taberna de Pepe, con CIF/NIF —');
   });
 });
+
+describe('aviso legal de la demo', () => {
+  const sections = legalNoticeSections({ ...SAMPLE_RESTAURANT, isDemo: true });
+  const text = sections.map((s) => s.body).join(' ');
+
+  it('la web es de FByte, con su EIN, su domicilio y su contacto', () => {
+    expect(text).toContain(
+      'pertenece a FByte Solutions LLC, con EIN 35-2988815 y domicilio en 1209 Mountain Road Pl NE, Ste N, Albuquerque, NM 87110, USA. Contacto: info@fbytesolutions.com · +34 621 328 110.',
+    );
+    for (const invented of ['Taberna Pepe SL', 'B12345674', 'hola@lataberna.es', '910000000']) expect(text, invented).not.toContain(invented);
+  });
+
+  it('sin la sección «Plataforma», que diría que FByte presta el servicio a FByte', () => {
+    expect(legalNoticeSections(SAMPLE_RESTAURANT).map((s) => s.heading)).toContain('Plataforma');
+    expect(sections.map((s) => s.heading)).not.toContain('Plataforma');
+  });
+});

@@ -10,7 +10,7 @@ export const FBYTE_LEGAL_PAGES = [
 
 const lines = (...paragraphs: string[]) => paragraphs.join('\n');
 const L = BRAND.legal;
-const owner = `${L.name}, con NIF ${L.taxId}, domicilio en ${L.address} y email ${L.email}`;
+const owner = `${L.name}, con ${L.taxIdLabel} ${L.taxId}, domicilio en ${L.address}, teléfono ${L.phone} y email ${L.email}`;
 
 /** Aviso legal (LSSI-CE) del servicio. Plantilla PENDIENTE DE REVISIÓN LEGAL. */
 export function fbyteLegalNoticeSections(): LegalSection[] {

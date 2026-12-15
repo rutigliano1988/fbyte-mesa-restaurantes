@@ -6,9 +6,9 @@ import LegalNoticePage from './aviso-legal/page';
 import PrivacyPage from './privacidad/page';
 
 describe('páginas legales de FByte', () => {
-  it('cada una con su título, el aviso de plantilla, los datos pendientes y el pie con las tres', () => {
+  it('cada una con su título, el aviso de plantilla, los datos de FByte y el pie con las tres', () => {
     for (const [Page, title, fragment] of [
-      [LegalNoticePage, 'Aviso legal', 'con NIF PENDIENTE'],
+      [LegalNoticePage, 'Aviso legal', 'con EIN 35-2988815'],
       [PrivacyPage, 'Política de privacidad', 'Tu nombre y tu email'],
       [CookiesPage, 'Política de cookies', '«sb-»'],
     ] as const) {
