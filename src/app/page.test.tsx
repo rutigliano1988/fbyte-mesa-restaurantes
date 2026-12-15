@@ -43,16 +43,15 @@ describe('portada', () => {
     expect(html).toContain('Ver la demo');
   });
 
-  it('solo con email: su botón y «Escríbenos», sin WhatsApp; sin capturas, sin la sección «Así se ve»', () => {
+  it('solo con email: su botón y «Escríbenos», sin WhatsApp', () => {
     contact.email = 'hola@fbytesolutions.com';
     const html = render();
     expect(html).toContain('mailto:hola@fbytesolutions.com');
     expect(html).not.toContain('wa.me');
     expect(html).toContain('>Escríbenos</a>');
-    expect(html).not.toContain('Así se ve');
   });
 
-  it('metadatos: título, descripción, canónica y base con NEXT_PUBLIC_SITE_URL; sin imagen hasta tener capturas', async () => {
+  it('metadatos: título, descripción, canónica y base con NEXT_PUBLIC_SITE_URL e imagen para redes', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://mesa.fbytesolutions.com');
     const m = await generateMetadata();
     expect(m.title).toEqual({ absolute: 'Mesa · Reservas, carta digital y la web de tu restaurante' });
@@ -61,6 +60,15 @@ describe('portada', () => {
     expect(m.alternates?.canonical).toBe('/');
     expect(m.robots).toBeUndefined();
     expect(m.openGraph).toMatchObject({ type: 'website', locale: 'es_ES', url: '/' });
-    expect((m.openGraph as { images?: unknown }).images).toBeUndefined();
+    expect((m.openGraph as { images?: { url: string }[] }).images?.[0]?.url).toBe('/landing/og.jpg');
+  });
+
+  it('capturas: la sección «Así se ve» con cada captura y su texto alternativo', () => {
+    const html = render();
+    expect(html).toContain('Así se ve');
+    for (const alt of ['Panel de Mesa: las reservas del día', 'Carta digital de un restaurante en el móvil']) {
+      expect(html).toMatch(new RegExp(`<img [^>]*alt="${alt}`));
+    }
+    expect(html.match(/<figure/g)).toHaveLength(4);
   });
 });

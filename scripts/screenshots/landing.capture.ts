@@ -48,6 +48,7 @@ test('capturas de la portada', async ({ browser }) => {
 
   await page.goto(`${panel}/reservas`);
   await page.waitForLoadState('networkidle');
+  await expect(page.getByText('En directo: los cambios de otros dispositivos salen solos.')).toBeVisible({ timeout: 30_000 });
   await hideSupportMode(page, email);
   await webp(page, 'panel-reservas', 1280);
   await page.goto(`${panel}/estadisticas`);
@@ -61,6 +62,7 @@ test('capturas de la portada', async ({ browser }) => {
   await login(ogPage, email, password);
   await ogPage.goto(`${panel}/reservas`);
   await ogPage.waitForLoadState('networkidle');
+  await expect(ogPage.getByText('En directo: los cambios de otros dispositivos salen solos.')).toBeVisible({ timeout: 30_000 });
   await hideSupportMode(ogPage, email);
   await sharp(await ogPage.screenshot()).jpeg({ quality: 82 }).toFile(`${OUT}/og.jpg`);
 
