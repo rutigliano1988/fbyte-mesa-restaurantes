@@ -16,7 +16,7 @@ import { getPublicMenu, getPublicRestaurant, mediaUrl } from '@/lib/public/data'
 import { bookingPath, localeHref, menuPath, menuTabHref } from '@/lib/public/format';
 import { requestLocale } from '@/lib/public/locale';
 import { buildMenuView, menusToShow } from '@/lib/public/menu-view';
-import { languageAlternates, metaDescription, OG_LOCALE, publicUrl } from '@/lib/public/seo';
+import { demoRobots, languageAlternates, metaDescription, OG_LOCALE, publicUrl } from '@/lib/public/seo';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -59,6 +59,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     title: { absolute: title },
     description: metaDescription(r, locale),
+    robots: demoRobots(r),
     alternates: { canonical: publicUrl(site, path, locale), languages: languageAlternates(site, path, r.enabledLocales) },
     openGraph: {
       type: 'website',

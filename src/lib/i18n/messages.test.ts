@@ -30,6 +30,19 @@ describe('mensajes de la mini-web', () => {
   });
 });
 
+describe('aviso de la demo', () => {
+  it('el aviso de la demo, en los seis idiomas', () => {
+    expect(LOCALES.map((l) => getMessages(l).demoBanner)).toEqual([
+      'Restaurante de demostración: los datos son inventados.',
+      'Demo restaurant: all the data is made up.',
+      'Restaurant de demostració: les dades són inventades.',
+      'Restaurant de démonstration : les données sont fictives.',
+      'Demo-Restaurant: Alle Daten sind erfunden.',
+      'Ristorante dimostrativo: i dati sono inventati.',
+    ]);
+  });
+});
+
 describe('mensajes de la carta', () => {
   it('los 14 alérgenos y las 6 etiquetas en los seis idiomas; en castellano, los mismos nombres que el panel', () => {
     for (const locale of LOCALES) {

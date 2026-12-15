@@ -5,11 +5,12 @@ import type { PlatformStats } from '@/lib/stats/rows';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth/guards', () => ({ requirePlatformAdmin: vi.fn(async () => ({ id: 'u1', email: 'soporte@fbyte.es' })) }));
+vi.mock('@/app/admin/demo-actions', () => ({ resetDemoAction: vi.fn() }));
 const rows = [
   { id: 'r1', name: 'La Taberna', slug: 'la-taberna', status: 'active', created_at: '2026-11-01T10:00:00Z' },
   { id: 'r2', name: 'Casa Pepe', slug: 'casa-pepe', status: 'setup', created_at: '2026-11-02T10:00:00Z' },
 ];
-const order = vi.fn(async () => ({ data: rows, error: null }));
+const order = vi.fn(async (): Promise<{ data: Record<string, unknown>[]; error: null }> => ({ data: rows, error: null }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ from: () => ({ select: () => ({ order }) }) })) }));
 let metrics: PlatformStats | Error;
 vi.mock('@/lib/stats/data', () => ({
@@ -55,5 +56,27 @@ describe('portada de /admin', () => {
     expect(html).toContain('>La Taberna</span>');
     expect(log).toHaveBeenCalledWith('[admin.metricas]', 'platform_stats: FORBIDDEN');
     log.mockRestore();
+  });
+});
+
+describe('la demo en /admin', () => {
+  const demo = { id: 'r3', name: 'Casa Candela', slug: 'demo', status: 'active', created_at: '2026-11-10T08:15:00Z', is_demo: true };
+
+  it('sale en la lista con la etiqueta «Demo», pero no cuenta en las tarjetas por estado', async () => {
+    order.mockResolvedValueOnce({ data: [{ ...rows[0], is_demo: false }, { ...rows[1], is_demo: false }, demo], error: null });
+    const html = await render();
+    expect(html).toMatch(/>Casa Candela<\/span>[\s\S]*?>Demo<\/span>/);
+    // Activos, en configuración y desactivados: 1, 1 y 0 (sin la demo, que también está activa).
+    expect(html.match(/<p class="mt-3 text-4xl font-black">\d+<\/p>/g)).toEqual([
+      '<p class="mt-3 text-4xl font-black">1</p>',
+      '<p class="mt-3 text-4xl font-black">1</p>',
+      '<p class="mt-3 text-4xl font-black">0</p>',
+    ]);
+  });
+
+  it('la tarjeta de la demo enlaza a su panel; sin demo, invita a crearla', async () => {
+    order.mockResolvedValueOnce({ data: [...rows, demo], error: null });
+    expect(await render()).toMatch(/<a [^>]*href="\/panel\/r3"[^>]*>Abrir su panel<\/a>/);
+    expect(await render()).toContain('Todavía no hay demo. Créala con el botón.');
   });
 });

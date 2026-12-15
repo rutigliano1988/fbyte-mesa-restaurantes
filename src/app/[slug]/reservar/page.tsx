@@ -11,7 +11,7 @@ import { isLocale, langParam } from '@/lib/i18n/locales';
 import { getPublicRestaurant } from '@/lib/public/data';
 import { localeHref } from '@/lib/public/format';
 import { requestLocale } from '@/lib/public/locale';
-import { languageAlternates, publicUrl } from '@/lib/public/seo';
+import { demoRobots, languageAlternates, publicUrl } from '@/lib/public/seo';
 import { addDays } from '@/lib/reservations/time';
 import { todayInTimeZone } from '@/lib/schedule';
 import { formatPhone } from '@/lib/spain';
@@ -32,6 +32,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const site = siteUrl();
   return {
     title: { absolute: getBookingMessages(locale).bookTitle(r.name) },
+    robots: demoRobots(r),
     alternates: { canonical: publicUrl(site, path(r.slug), locale), languages: languageAlternates(site, path(r.slug), r.enabledLocales) },
   };
 }

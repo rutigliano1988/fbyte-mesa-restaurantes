@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_RESTAURANT } from './fixtures';
 import { directionsUrl, fullAddress, localeHref, mapEmbedUrl, menuPath, menuTabHref, priceLabel, withLang } from './format';
 import { jsonLdScript, restaurantJsonLd } from './jsonld';
-import { languageAlternates, metaDescription, OG_LOCALE } from './seo';
+import { demoRobots, languageAlternates, metaDescription, OG_LOCALE } from './seo';
 
 const site = 'https://mesa.example.com';
 
@@ -106,5 +106,12 @@ describe('JSON-LD', () => {
       reservationUrl: `${site}/la-taberna/reservar`,
     });
     expect(bookable.acceptsReservations).toBe(`${site}/la-taberna/reservar`);
+  });
+});
+
+describe('demoRobots', () => {
+  it('la demo no se indexa ni se siguen sus enlaces; un restaurante real, sin cambios', () => {
+    expect(demoRobots({ isDemo: true })).toEqual({ index: false, follow: false });
+    expect(demoRobots({ isDemo: false })).toBeUndefined();
   });
 });

@@ -30,6 +30,11 @@ export function PublicShell({
   const style = { '--accent': theme.accent, '--on-accent': theme.onAccent, '--accent-text': theme.accentText } as CSSProperties;
   return (
     <div lang={locale} style={style} className="min-h-dvh bg-white text-neutral-900">
+      {restaurant.isDemo && (
+        <p role="note" className="bg-peach px-4 py-2 text-center text-sm font-bold text-ink">
+          {m.demoBanner}
+        </p>
+      )}
       {children}
       <footer className="mt-12 border-t border-neutral-200 px-4 py-8 text-center text-sm text-neutral-600">
         {languagesInFooter && (

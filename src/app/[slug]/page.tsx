@@ -19,7 +19,7 @@ import type { PublicMenuData } from '@/lib/public/menu-schema';
 import { menusToShow } from '@/lib/public/menu-view';
 import { requestLocale } from '@/lib/public/locale';
 import { descriptionFor } from '@/lib/public/restaurant-schema';
-import { languageAlternates, metaDescription, OG_LOCALE, publicUrl } from '@/lib/public/seo';
+import { demoRobots, languageAlternates, metaDescription, OG_LOCALE, publicUrl } from '@/lib/public/seo';
 import { todayInTimeZone, upcomingExceptions } from '@/lib/schedule';
 import { formatPhone } from '@/lib/spain';
 import { socialHandle } from '@/lib/social';
@@ -46,6 +46,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     title: { absolute: r.cuisine ? `${r.name} · ${r.cuisine}` : r.name },
     description,
+    robots: demoRobots(r),
     alternates: { canonical: publicUrl(site, path, locale), languages: languageAlternates(site, path, r.enabledLocales) },
     openGraph: {
       type: 'website',

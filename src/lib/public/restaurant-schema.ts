@@ -58,6 +58,8 @@ const restaurantSchema = z
     photos: z.array(z.string()),
     services: z.array(service),
     exceptions: z.array(exception),
+    // Lo añade la migración del Hito 6A; los datos cacheados de antes no lo traen.
+    is_demo: z.boolean().default(false),
   })
   .transform((r) => ({
     id: r.id,
@@ -85,6 +87,7 @@ const restaurantSchema = z
     photos: r.photos,
     services: r.services,
     exceptions: r.exceptions,
+    isDemo: r.is_demo,
   }));
 
 export type PublicRestaurant = z.output<typeof restaurantSchema>;

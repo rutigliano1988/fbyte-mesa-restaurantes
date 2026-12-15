@@ -20,9 +20,8 @@ jobs:
       PG_TEST_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+      # La versión de pnpm sale de packageManager en package.json (la acción no acepta las dos).
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 22

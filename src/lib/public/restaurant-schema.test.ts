@@ -42,6 +42,13 @@ describe('parsePublicLookup', () => {
     expect(parsePublicLookup(raw)).toEqual({ kind: 'restaurant', restaurant: SAMPLE_RESTAURANT });
   });
 
+  it('isDemo: true si la BD lo dice; false si no viene (datos cacheados de antes)', () => {
+    const demo = parsePublicLookup({ ...raw, is_demo: true });
+    expect(demo?.kind === 'restaurant' && demo.restaurant.isDemo).toBe(true);
+    const plain = parsePublicLookup(raw);
+    expect(plain?.kind === 'restaurant' && plain.restaurant.isDemo).toBe(false);
+  });
+
   it('reconoce redirecciones y restaurantes que no existen', () => {
     expect(parsePublicLookup({ redirect: 'nuevo-slug' })).toEqual({ kind: 'redirect', slug: 'nuevo-slug' });
     expect(parsePublicLookup(null)).toBeNull();

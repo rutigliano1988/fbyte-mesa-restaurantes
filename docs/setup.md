@@ -11,6 +11,7 @@
    - Hito 4B, **en este orden**: `20261128000100_reserva_online.sql` (ajustes de la reserva online, `reservations.notify_customer`, cola `email_outbox`, `rate_limits` y el trigger que anota los emails), `20261128000200_reserva_publica.sql` (horas que se ofrecen, día público, alta online, botón «Reservar» y límite de intentos), `20261128000300_reserva_enlace_panel.sql` (ver, modificar y cancelar con el enlace, y **nuevas versiones** de `create_panel_reservation` y `update_panel_reservation`: borra las del 4A y crea las nuevas con los parámetros nuevos al final y con valor por defecto, así el código del 4A sigue funcionando mientras tanto) y `20261128000400_emails_tareas.sql` (cola de emails, `run_hourly_jobs` y el job de `pg_cron`). No tocan datos existentes. **Aplícalas antes de desplegar el código del Hito 4B.**
    - Hito 5A, **en este orden**: `20261202000100_clientes.sql` (extensión `unaccent` y `search_text`, índice por última visita, registro `customer_audit_log`, lista `search_customers` y las funciones de la ficha: `update_customer`, `revoke_customer_marketing`, `log_customer_export` y `log_customer_download`) y `20261202000200_clientes_anonimizar.sql` («Borrar sus datos» con `anonymize_customer`, la anonimización automática `anonymize_inactive_customers` y una **nueva versión de `run_hourly_jobs`** que, una vez al día —en la ejecución de las 03:07 de Madrid—, anonimiza a los clientes sin actividad en 3 años y borra del registro lo que tenga más de 3 años; mismo nombre y sin argumentos, así que el job `mesa-hourly` no cambia; también trae **nuevas versiones de `upsert_customer` y `upsert_online_customer`**, con la misma firma y los mismos permisos, para que una reserva hecha justo mientras se borran los datos de ese cliente se lleve una ficha nueva en vez de la anonimizada). No tocan datos existentes. **Aplícalas antes de desplegar el código del Hito 5A**: el código nuevo llama a esas funciones; el del 4B sigue funcionando con ellas.
    - Hito 5B: `20261209000100_estadisticas.sql` (tabla `menu_views` con las visitas a cada carta por día, sin datos personales; el contador `record_menu_view`, solo para `service_role`; `menu_views_since`, la fecha desde la que se cuentan, que queda fijada **el día en que se aplica la migración**; las funciones de las estadísticas `restaurant_stats` y `platform_stats`, para `authenticated`, con sus auxiliares `stats_open_services`, `stats_reservations` y `stats_summary`, para nadie; y el índice `reservations_starts_at_idx` para las métricas globales). No toca datos existentes. **Aplícala justo antes de desplegar el código del Hito 5B** (el mismo día, para que «Se cuentan desde» coincida con la publicación): el código nuevo llama a esas funciones; el del 5A sigue funcionando con ella. Crear el índice bloquea las escrituras en `reservations` un momento: aplícala fuera de las horas de más reservas.
+   - Hito 6A: `20261214000100_demo.sql` (columna `restaurants.is_demo`, con un índice único para que solo haya una demo, y las funciones del restaurante de demostración: `reset_demo_restaurant`, más nuevas versiones de `get_public_restaurant`, `list_public_slugs`, `list_public_menus` y `platform_stats`, que dejan la demo fuera de las listas públicas y de las métricas). No toca datos existentes. **Aplícala antes de desplegar el código del Hito 6A**: si se despliega antes, `/admin` pide `is_demo` y la lista de restaurantes sale vacía.
    - **`unaccent`:** `20261202000100_clientes.sql` la crea en el esquema `extensions`. Antes de aplicarla, comprueba que el proyecto no la tiene ya en otro esquema: `select extnamespace::regnamespace from pg_extension where extname = 'unaccent';` tiene que dar `extensions` o ninguna fila. Si da otro (por ejemplo, `public`), muévela antes con `alter extension unaccent set schema extensions;` (si no, la migración falla al crear `search_text` y no se aplica nada).
    - **Primera ejecución diaria:** en la primera ejecución de las 03:07 (Madrid) tras aplicar `…0200`, la tarea horaria anonimiza a los clientes sin alta ni reservas en los últimos 3 años y sin reservas por delante. Hoy no debería haber ninguno (los clientes nacen con el Hito 4A); compruébalo antes con `select restaurant_id, count(*) from public.customers c where c.anonymized_at is null and c.created_at < now() - interval '3 years' and not exists (select 1 from public.reservations r where r.customer_id = c.id and r.starts_at >= now() - interval '3 years') group by 1;`. El resumen de `run_hourly_jobs()` gana `"anonymized"` (número en la ejecución de las 03:07; `null` en las demás).
    - **Tarea horaria (`pg_cron` + `pg_net`):** `20261128000400_emails_tareas.sql` activa las extensiones `pg_net` (esquema `extensions`) y `pg_cron` y programa el job `mesa-hourly` (`7 * * * *`, `select public.run_hourly_jobs()`) **solo si el servidor las tiene** (Supabase sí; la BD local de pruebas no). Compruébalo en Integrations → Cron (o `select jobname, schedule, command from cron.job;`): tiene que salir `mesa-hourly`. Si no sale, actívalas en Database → Extensions y vuelve a ejecutar el bloque final de esa migración desde el SQL Editor.
@@ -93,7 +94,7 @@ cp .env.example .env.local   # y rellénalo
 pnpm dev
 ```
 
-Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el puerto 54329) y `pnpm test:e2e` (requiere `.env.local` y un superadmin en `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`).
+Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el puerto 54329) y `pnpm test:e2e` (requiere `.env.e2e`, con las claves del proyecto de desarrollo; mira el apartado 9.2).
 
 ## 5. Vercel
 1. Importa el repositorio de GitHub.
@@ -104,7 +105,7 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
    - Settings → Functions: comprueba que la región de las funciones es **`fra1` (Fráncfort)**, por RGPD y por latencia con Supabase (`eu-central-1`).
 4. No hay variables nuevas en el Hito 2. Las server actions aceptan cuerpos de hasta 4 MB (`next.config.ts`), por debajo del límite de 4,5 MB de las funciones de Vercel; las fotos llegan ya comprimidas (máx. 2 MB).
 5. La mini-web vive en `/<slug>` y se cachea por restaurante; los cambios del panel se ven al momento. `sitemap.xml` y `robots.txt` usan `NEXT_PUBLIC_SITE_URL`: ponla con la URL de producción.
-6. No hay variables nuevas en el Hito 3. El PNG y el PDF del QR se generan en funciones de Node.js (`sharp` ya viene con Next.js). Los QR apuntan a `NEXT_PUBLIC_SITE_URL/<slug>/menu`: **antes de imprimir QR de verdad, comprueba que esa variable tiene la dirección definitiva** (si después cambias de dominio, los QR impresos dejarán de funcionar; si solo cambia el slug, siguen funcionando).
+6. No hay variables nuevas en el Hito 3. El PNG y el PDF del QR se generan en funciones de Node.js (`sharp` ya viene con Next.js). Los QR apuntan a `NEXT_PUBLIC_SITE_URL/<slug>/menu`: **antes de imprimir QR de verdad, comprueba que esa variable tiene la dirección definitiva** (la dirección antigua redirige a la nueva con la misma ruta —apartado 9.4—, así que los QR impresos siguen funcionando mientras se mantenga esa redirección; si solo cambia el slug, también).
 7. Variables nuevas del Hito 4B (todas se leen al usarlas: el build no las necesita, salvo `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, que se fija al compilar):
    - **Secretos en Production y Preview:** las vistas previas de Vercel se tratan como producción (`VERCEL_ENV`). El secreto fijo de desarrollo de `MANAGE_TOKEN_SECRET` y las claves de prueba de Turnstile solo valen en local y en las pruebas, así que una vista previa **sin secretos reales no genera enlaces de gestión ni muestra Turnstile**. Define `MANAGE_TOKEN_SECRET`, `CRON_SECRET`, las dos claves de Turnstile y `RESERVATIONS_FROM_ADDRESS` en *Production* y en *Preview* (en Preview, con valores propios y, como siempre, la base de datos de desarrollo).
    - `MANAGE_TOKEN_SECRET`: al menos 32 caracteres aleatorios (`openssl rand -base64 48`). Firma los enlaces de los comensales. **Si la cambias, dejan de funcionar todos los enlaces ya enviados** (los emails nuevos salen bien; los antiguos llevan a «No encontramos esta reserva»). No la rotes salvo que se haya filtrado.
@@ -115,6 +116,7 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
 8. No hay variables nuevas en el Hito 4A. El tiempo real del panel de reservas usa `NEXT_PUBLIC_SUPABASE_URL` y la *publishable key* con la sesión del usuario (nunca la clave secreta). Orden de publicación: **primero las migraciones del Hito 4A en Supabase, después el despliegue**.
 9. No hay variables nuevas en el Hito 5A. El CSV y el PDF de los clientes se generan en funciones de Node.js (`pdf-lib`, ya instalado) con la sesión del usuario. Orden de publicación: **primero las dos migraciones del Hito 5A en Supabase (en orden), después el despliegue**.
 10. No hay variables nuevas en el Hito 5B. El contador de la carta (`POST /api/menu-view`) usa `SUPABASE_SECRET_KEY` y `MANAGE_TOKEN_SECRET` (la huella de la IP para el límite de 30 visitas por carta y hora, como la reserva online); sin ellas, la carta se ve igual pero no cuenta visitas. Las estadísticas y su CSV se calculan en la BD con la sesión del usuario. Orden de publicación: **primero la migración del Hito 5B en Supabase, después el despliegue, el mismo día**.
+11. No hay variables nuevas en el Hito 6A. Orden de publicación: **primero la migración del Hito 6A en Supabase, después fusionar y desplegar** (si se despliega antes, `/admin` pide `is_demo` y la lista sale vacía).
 
 ## 6. Cloudflare Turnstile (reserva online)
 1. En Cloudflare → Turnstile, crea un widget para el dominio de producción (y `localhost` si lo quieres probar en local con claves reales), en modo **Managed**.
@@ -146,3 +148,79 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
    on conflict (restaurant_id) do update set online_enabled = false;
    ```
 2. **Cierre automático de las «En mesa» antiguas.** En la primera ejecución del job (minuto 7 de la hora siguiente a aplicar `20261128000400_emails_tareas.sql`, aunque el código aún no esté desplegado), las reservas «En mesa» (`seated`) del Hito 4A que acabaron hace más de 2 h pasan a «Finalizada» (`completed`) y suman una visita a su cliente. Para ver cuántas son antes: `select restaurant_id, count(*) from public.reservations where status = 'seated' and ends_at < now() - interval '2 hours' group by 1;`.
+
+## 9. Hito 6A: entornos, pruebas E2E, demo y dirección definitiva
+
+### 9.1 Entornos
+
+| Entorno | Dónde corre | Base de datos | Para qué |
+| --- | --- | --- | --- |
+| Local | `pnpm dev` en tu ordenador | La de `.env.local` (normalmente, la de **desarrollo**) | Programar |
+| Pruebas de BD | `pnpm test:db` | PostgreSQL 16 local en el puerto 54329 (`pnpm db:test:start`) | Pruebas de la BD; se borra en cada ejecución |
+| E2E | `pnpm test:e2e` (`next build` + `next start` en el puerto 3100) | Supabase **mesa-restaurantes-desarrollo** (`.env.e2e`) | Los 5 caminos principales y la prueba de humo, en un navegador |
+| Vistas previas | Vercel, entorno *Preview* | Supabase **mesa-restaurantes-desarrollo** | Probar una rama antes de publicarla |
+| Producción | Vercel, entorno *Production* (`mesa.fbytesolutions.com`) | Supabase **mesa-restaurantes** (`mxwrxzahchirzzoexgta`) | Los restaurantes de verdad |
+
+- El proyecto de desarrollo lleva **todas** las migraciones, igual que producción, y nunca datos reales. En su Vault no hay `mesa_site_url`: la tarea horaria no llama a nadie (es lo esperado).
+- Cada migración nueva se aplica **primero en desarrollo** (y se pasan las E2E) y después en producción.
+- Las claves de cada proyecto van solo en su sitio: las de desarrollo en `.env.e2e` / `.env.local` y en Vercel *Preview*; las de producción solo en Vercel *Production*. Nunca en el chat ni en el repositorio.
+
+### 9.2 Pruebas E2E
+
+1. Copia `.env.e2e.example` a `.env.e2e` y rellénalo con las claves del proyecto **de desarrollo** y un `MANAGE_TOKEN_SECRET` inventado de 32+ caracteres. Si pones la dirección de producción, las pruebas se niegan a arrancar.
+2. `pnpm test:e2e` (la primera vez tarda: hace `next build`). Se ejecutan de una en una en Chromium; cada archivo crea su restaurante `e2e-<8 letras>` y sus usuarios `e2e-<8 letras>-…@example.com`, y los borra al acabar. No sale ningún email (sin `RESEND_API_KEY`) y Turnstile usa las claves de prueba de Cloudflare.
+3. Si una prueba se corta a medias y deja datos, bórralos en el proyecto de desarrollo: `delete from public.restaurants where slug like 'e2e-%';` y los usuarios `e2e-%` desde Autenticación → Usuarios.
+4. Después de las E2E, `pnpm build` otra vez si vas a usar `.next` para otra cosa: el build de las E2E apunta al proyecto de desarrollo.
+5. En el contenedor de Claude Code: `NODE_USE_ENV_PROXY=1 pnpm test:e2e` (Node solo usa el proxy con esa variable), con los hosts del proyecto de desarrollo y `challenges.cloudflare.com` permitidos en la red del entorno.
+
+### 9.3 Restaurante de demostración
+
+1. Es «Casa Candela», en `/demo`: datos inventados, aviso en todas sus páginas públicas, fuera de buscadores y del `sitemap.xml`, y fuera de las métricas de `/admin`.
+2. Se crea y se reinicia en `/admin` → «Restaurante de demostración» → «Reiniciar la demo» (o «Crear la demo» la primera vez) → «Sí, reiniciar la demo». Borra la demo entera, **también las reservas que haya hecho la gente**, y la vuelve a crear con reservas de las 8 semanas anteriores y las 2 siguientes a hoy. Quien la reinicia queda como su Administrador (para enseñar el panel con tu cuenta).
+3. Reiníciala antes de cada presentación (las fechas se quedan viejas). Las reservas sembradas no envían emails; las que haga un visitante en la demo sí, como en cualquier restaurante.
+4. Si dice «La dirección /demo la tiene otro restaurante», cámbiale la dirección a ese restaurante (o su dirección antigua, si `demo` la usó antes) y vuelve a intentarlo.
+5. Las fotos están en `src/lib/demo/assets/` (procedencia en `CREDITOS.md`). Para cambiar una: edita `src/lib/demo/photo-sources.ts` y ejecuta `pnpm demo:photos --only <archivo>`.
+6. Capturas de la portada: `SCREENSHOTS_RESET=1 pnpm screenshots` (usa `.env.e2e` y `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`, una cuenta de FByte del proyecto de desarrollo con un email genérico). Mira las capturas antes de subirlas.
+
+### 9.4 Dirección definitiva: `mesa.fbytesolutions.com`
+
+En este orden, el mismo día:
+
+1. **Vercel → Settings → Domains:** añade `mesa.fbytesolutions.com` al proyecto (el DNS de `fbytesolutions.com` ya está en Vercel, así que se configura solo) y espera a que salga «Valid Configuration». Ábrela en el navegador.
+2. **Vercel → Environment Variables (Production):** `NEXT_PUBLIC_SITE_URL=https://mesa.fbytesolutions.com` y vuelve a desplegar (va en el build: sin desplegar no cambia).
+3. **Redirección de la dirección antigua:** sube un `vercel.json` en la raíz con:
+   ```json
+   {
+     "$schema": "https://openapi.vercel.sh/vercel.json",
+     "redirects": [
+       {
+         "source": "/:path*",
+         "has": [{ "type": "host", "value": "fbyte-mesa-restaurantes\\.vercel\\.app" }],
+         "destination": "https://mesa.fbytesolutions.com/:path*",
+         "permanent": true
+       }
+     ]
+   }
+   ```
+   (`permanent: true` = 308, con la misma ruta y los parámetros; las vistas previas tienen otras direcciones y no se redirigen.) Despliega y comprueba que `https://fbyte-mesa-restaurantes.vercel.app/demo/menu?lang=en` acaba en `https://mesa.fbytesolutions.com/demo/menu?lang=en`.
+4. **Supabase (producción) → Vault:** `mesa_site_url` con la dirección nueva, porque la llamada horaria de `pg_net` no sigue redirecciones:
+   ```sql
+   select vault.update_secret((select id from vault.secrets where name = 'mesa_site_url'), 'https://mesa.fbytesolutions.com');
+   ```
+   Comprueba a la hora siguiente que `/api/cron/hourly` responde 200 (en los logs de Vercel).
+5. **Cloudflare → Turnstile:** añade `mesa.fbytesolutions.com` a los dominios del widget (deja la antigua hasta que la redirección lleve un tiempo funcionando).
+6. **Supabase (producción) → Autenticación → URL Configuration:** *Site URL* = `https://mesa.fbytesolutions.com` y en *Redirect URLs* añade `https://mesa.fbytesolutions.com/auth/confirm` (deja la antigua un tiempo).
+7. Prueba: entrar al panel, recuperar la contraseña (el enlace del email lleva la dirección nueva), una reserva online con Turnstile y el enlace de un email antiguo (redirige).
+
+### 9.5 Limpieza de producción antes del piloto
+
+Antes de abrir a restaurantes reales se borran los datos de prueba de producción: el «Restaurante de Prueba» y los usuarios de prueba. La cuenta de FByte se queda.
+
+1. Saca la lista exacta y revísala:
+   ```sql
+   select id, name, slug, status, created_at from public.restaurants order by created_at;
+   select u.id, u.email, p.is_platform_admin, u.created_at
+     from auth.users u join public.profiles p on p.user_id = u.id order by u.created_at;
+   ```
+2. Borra solo los que estén en la lista aprobada (los restaurantes, en cascada con todo lo suyo; después los usuarios, desde Autenticación → Usuarios o con `auth.admin.deleteUser`). Las fotos de esos restaurantes quedan en el bucket `restaurant-media` bajo `<id>/`: bórralas desde Storage.
+3. Comprueba `/admin`: sin restaurantes de prueba y con las métricas a cero (la demo no cuenta).
