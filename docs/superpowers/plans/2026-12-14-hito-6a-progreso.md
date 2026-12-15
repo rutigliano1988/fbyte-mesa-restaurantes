@@ -1,0 +1,30 @@
+# Hito 6A: progreso de la ejecución (registro del controlador)
+
+## HITO 6A (plan docs/superpowers/plans/2026-12-14-hito-6a-demo-lanzamiento.md, rama hito-6a, base d5fc1a3)
+Task 1: complete (commits d5fc1a3..87566f5, review clean)
+  Minor T1: demo-flags.test.ts:57-69 junta 3 comportamientos en una prueba (forma del brief); platform_stats no prueba demo en estado setup/disabled.
+Task 2: complete (commits 87566f5..d3cfb39, review clean)
+  Minor T2: weighted() con todos los pesos 0 lanza TypeError opaco (forma del brief); int() sin guarda max<min; FR 'Gâteau de Saint-Jacques' ambiguo (vieira) y 'Portion' vs 'Portion (8 pièces)'; test «14 mesas activas» no comprueba «activas»; sin valor fijo conocido de la serie del rng. Commit d3cfb39 lleva trailer Haiku 5.5 (lo hizo el subagente haiku).
+Task 3: complete (commits d3cfb39..7eb72eb, review clean)
+  Minor T3: «salen todos los estados» probado con una sola fecha (pending/rejected raros); ENTRY[service.name] acoplado a 'Comida'/'Cena'; booking_settings/names/includes devueltos por referencia a constantes de content.ts; sin aserción status_changed_at <= now; sin cota de reservas saltadas por falta de mesa.
+Task 4: complete (commits 7eb72eb..d22e518, review clean)
+  Minor T4: set_config('mesa.actor','system',true) dura hasta fin de transacción (no se restaura); (v_r->>'id')::uuid da 22P02 en vez de INVALID_INPUT; arrays del JSON sin validar; sin test de mesa.actor tras el reinicio.
+Task 5: complete (commits d22e518..a0f437d, review clean) — Step 6 PENDIENTE (fotos reales: necesita red a images.unsplash.com/images.pexels.com); 16 provisionales + logo generado.
+  Minor T5: import sin extensión en scripts/demo-photos.mts (el .ts del plan rompía typecheck TS5097); --only sin valor regenera todo; fetch sin timeout ni content-type; label provisional = nombre de archivo en rama stock; test no verifica 1600/512 px; nada en la suite impide publicar con provisionales (lista manual).
+Task 6: complete (commits a0f437d..40b9671, review clean)
+  Minor T6 (ojo final review): reset.ts:52 resetRpc no va en try → si lanza, fotos huérfanas y la excepción escapa; rollback tras rpc perdido por timeout; push a uploaded tras await; list limit 1000 sin paginar; mismo prefijo de log para REMOVE_FAILED y CLEANUP_FAILED; tests no cubren remove que lanza ni rollback en FAILED; carrera de dos reinicios simultáneos.
+Task 7: complete (commits 40b9671..b9b200c, review clean tras 1 ronda de arreglos: lint y foco)
+  Minor T7: sin prueba interactiva del formulario (no hay Testing Library, entorno node); setConfirming(false) tras await fuera de transición; SubmitButton existente usa disabled={pending} (contradice la regla de a11y del plan, preexistente); mock de demoResetDeps no se comprueba.
+Task 8: complete (commits b9b200c..45e59af, review clean)
+  Minor T8: prueba del aviso en su propio describe; páginas legales de la demo quedan {index:false} con follow por defecto (plan); sin prueba del aviso en páginas legales.
+Task 9: complete (commits 45e59af..781dbe9, review clean; revisión visual 390/1280 hecha por el controlador: sin desbordes, foco visible)
+  Minor T9: «Mesa» a pelo en content.ts:401 y :415 (debería ser BRAND.productName); whatsappHref no quita prefijo 00 (0034…) ni valida 6/7/8/9; new URL(site) sin guarda; grupos de botones dentro de <p>; «RGPD resuelto» promete más de lo que cubre la parte legal pendiente (para el usuario); sin prueba de twitter.card ni de la rama con capturas.
+PARADA antes de Task 10: prerrequisitos del usuario (plan líneas 60-69).
+Prerrequisitos T10 (2026-12-15):
+  - dosi-app PAUSADA (con OK del usuario; sin actividad humana desde 2/12).
+  - Proyecto de desarrollo CREADO: «mesa-restaurantes-desarrollo» ref cayudssnngxywbaihocy, eu-central-1, org gratuita. 19 migraciones aplicadas (nombres sin timestamp), advisors: anon solo las 5 públicas. Sin mesa_site_url en Vault.
+  - Entorno de Claude «fbyte-mesa-restaurantes» (env_01YMoPnGzpxPXYVqe7wvVYiZ) creado con hosts dev supabase, challenges.cloudflare.com, images.unsplash.com, images.pexels.com; la sesión ya lo usa.
+  - .env.e2e escrito (URL, publishable, MANAGE_TOKEN_SECRET aleatorio). FALTA: SUPABASE_SECRET_KEY como variable del entorno (la pone el usuario). NO usar network secret: sustituiría apikey también en peticiones anónimas → service_role.
+  - Cuenta FByte E2E: la creo yo con pnpm admin:create cuando haya clave secreta (email genérico, contraseña aleatoria a .env.e2e sin mostrarla).
+  - Pendiente usuario: renombrar producción (mxwrxzahchirzzoexgta) a «mesa-restaurantes»; variables Preview en Vercel.
+  Huella sha256 (8) de SUPABASE_SECRET_KEY rechazada (401) en esta sesión: 60b8531a — si al reanudar la huella es la misma, la variable no se ha recargado.
