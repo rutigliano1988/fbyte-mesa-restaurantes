@@ -12,7 +12,7 @@ import { todayInTimeZone } from '@/lib/schedule';
 export type DemoResetState = { status: 'idle' | 'ok' | 'error'; message: string };
 
 /** Borra la demo y la vuelve a crear con los datos de hoy. Solo FByte. */
-export async function resetDemoAction(_prev: DemoResetState, _fd: FormData): Promise<DemoResetState> {
+export async function resetDemoAction(): Promise<DemoResetState> {
   const user = await requirePlatformAdmin();
   let result: Awaited<ReturnType<typeof resetDemo>>;
   try {
