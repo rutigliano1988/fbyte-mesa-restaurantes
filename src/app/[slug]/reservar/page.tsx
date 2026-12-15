@@ -8,6 +8,7 @@ import { openDates } from '@/lib/booking/online';
 import { siteUrl, turnstileKeys } from '@/lib/env';
 import { getBookingMessages } from '@/lib/i18n/booking';
 import { isLocale, langParam } from '@/lib/i18n/locales';
+import { legalHolder } from '@/lib/legal/holder';
 import { getPublicRestaurant } from '@/lib/public/data';
 import { localeHref } from '@/lib/public/format';
 import { requestLocale } from '@/lib/public/locale';
@@ -73,7 +74,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
               zones={day.zones}
               maxOnlineParty={day.rules.maxOnlineParty}
               siteKey={turnstileKeys()?.siteKey ?? null}
-              privacy={{ holder: r.legalName ?? r.name, href: localeHref(`/${r.slug}/privacidad`, locale) }}
+              privacy={{ holder: legalHolder(r).name, href: localeHref(`/${r.slug}/privacidad`, locale) }}
               restaurantName={r.name}
             />
           </>

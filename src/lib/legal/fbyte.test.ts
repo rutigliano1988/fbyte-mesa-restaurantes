@@ -6,14 +6,24 @@ import { FBYTE_LEGAL_PAGES, fbyteCookieSections, fbyteLegalNoticeSections, fbyte
 const text = (sections: { heading: string; body: string }[]) => sections.map((s) => `${s.heading}\n${s.body}`).join('\n');
 
 describe('páginas legales de FByte', () => {
-  it('los datos de FByte siguen pendientes hasta que el usuario los dé', () => {
-    expect(BRAND.legal).toEqual({ name: 'PENDIENTE', taxId: 'PENDIENTE', address: 'PENDIENTE', email: 'PENDIENTE' });
+  it('los datos de FByte: la LLC, su EIN, su domicilio, su teléfono y su email', () => {
+    expect(BRAND.legal).toEqual({
+      name: 'FByte Solutions LLC',
+      taxIdLabel: 'EIN',
+      taxId: '35-2988815',
+      address: '1209 Mountain Road Pl NE, Ste N, Albuquerque, NM 87110, USA',
+      phone: '+34 621 328 110',
+      email: 'info@fbytesolutions.com',
+    });
   });
 
   it('aviso legal con los datos LSSI de FByte', () => {
     const t = text(fbyteLegalNoticeSections());
     expect(t).toContain('LSSI-CE');
-    expect(t).toContain(`${BRAND.productName} es un servicio de ${BRAND.company}: ${BRAND.legal.name}, con NIF ${BRAND.legal.taxId}`);
+    expect(t).toContain(
+      `${BRAND.productName} es un servicio de ${BRAND.company}: FByte Solutions LLC, con EIN 35-2988815, domicilio en 1209 Mountain Road Pl NE, Ste N, Albuquerque, NM 87110, USA, teléfono +34 621 328 110 y email info@fbytesolutions.com.`,
+    );
+    expect(t).not.toContain('PENDIENTE');
     expect(t).toContain('Se aplica la legislación española.');
   });
 

@@ -1,10 +1,11 @@
 import { BRAND } from '@/config/brand';
 import type { Locale } from '@/lib/i18n/locales';
-import { fullAddress } from '@/lib/public/format';
 import type { PublicRestaurant } from '@/lib/public/restaurant-schema';
+import { legalHolder } from './holder';
 
-type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'taxId' | 'addressLine' | 'postalCode' | 'city' | 'contactEmail'>;
-type Facts = { holder: string; taxId: string; address: string; email: string; company: string };
+type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'taxId' | 'addressLine' | 'postalCode' | 'city' | 'contactEmail' | 'phone' | 'isDemo'>;
+/** `taxLabel` null = la etiqueta de cada idioma para el CIF/NIF español. */
+type Facts = { holder: string; taxLabel: string | null; taxId: string; address: string; email: string; company: string };
 /** `body`: un párrafo por línea (separadas por `\n`). */
 export type LegalSection = { heading: string; body: string };
 
@@ -29,7 +30,7 @@ const lines = (...paragraphs: string[]) => paragraphs.join('\n');
 const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   es: (f) => [
     { heading: 'Qué cubre esta política', body: 'Esta política cubre las reservas, la visita a la carta y el contacto con el restaurante a través de esta web.' },
-    { heading: 'Responsable', body: `${f.holder}, con CIF/NIF ${f.taxId}, domicilio en ${f.address} y email ${f.email}.` },
+    { heading: 'Responsable', body: `${f.holder}, con ${f.taxLabel ?? 'CIF/NIF'} ${f.taxId}, domicilio en ${f.address} y email ${f.email}.` },
     { heading: 'Encargado del tratamiento', body: `${f.company}, que presta el servicio técnico de reservas al restaurante y solo trata tus datos siguiendo las instrucciones del restaurante.` },
     {
       heading: 'Qué datos te pedimos',
@@ -73,7 +74,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
   en: (f) => [
     { heading: 'What this policy covers', body: 'This policy covers bookings, visits to the menu and contact with the restaurant through this website.' },
-    { heading: 'Controller', body: `${f.holder}, tax ID ${f.taxId}, address ${f.address}, email ${f.email}.` },
+    { heading: 'Controller', body: `${f.holder}, ${f.taxLabel ?? 'tax ID'} ${f.taxId}, address ${f.address}, email ${f.email}.` },
     { heading: 'Processor', body: `${f.company}, which provides the booking service to the restaurant and only processes your data on the restaurant’s instructions.` },
     {
       heading: 'What we ask you for',
@@ -117,7 +118,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
   ca: (f) => [
     { heading: 'Què cobreix aquesta política', body: 'Aquesta política cobreix les reserves, la visita a la carta i el contacte amb el restaurant a través d’aquest web.' },
-    { heading: 'Responsable', body: `${f.holder}, amb CIF/NIF ${f.taxId}, domicili a ${f.address} i correu ${f.email}.` },
+    { heading: 'Responsable', body: `${f.holder}, amb ${f.taxLabel ?? 'CIF/NIF'} ${f.taxId}, domicili a ${f.address} i correu ${f.email}.` },
     { heading: 'Encarregat del tractament', body: `${f.company}, que presta el servei tècnic de reserves al restaurant i només tracta les teves dades seguint les instruccions del restaurant.` },
     {
       heading: 'Quines dades et demanem',
@@ -161,7 +162,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
   fr: (f) => [
     { heading: 'Champ d’application', body: 'Cette politique couvre les réservations, la consultation de la carte et les échanges avec le restaurant via ce site.' },
-    { heading: 'Responsable du traitement', body: `${f.holder}, NIF ${f.taxId}, adresse ${f.address}, e-mail ${f.email}.` },
+    { heading: 'Responsable du traitement', body: `${f.holder}, ${f.taxLabel ?? 'NIF'} ${f.taxId}, adresse ${f.address}, e-mail ${f.email}.` },
     { heading: 'Sous-traitant', body: `${f.company}, qui fournit le service de réservation au restaurant et ne traite vos données que sur les instructions du restaurant.` },
     {
       heading: 'Données demandées',
@@ -205,7 +206,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
   de: (f) => [
     { heading: 'Geltungsbereich', body: 'Diese Datenschutzerklärung gilt für Reservierungen, den Besuch der Speisekarte und den Kontakt mit dem Restaurant über diese Website.' },
-    { heading: 'Verantwortlicher', body: `${f.holder}, Steuernummer ${f.taxId}, Anschrift ${f.address}, E-Mail ${f.email}.` },
+    { heading: 'Verantwortlicher', body: `${f.holder}, ${f.taxLabel ?? 'Steuernummer'} ${f.taxId}, Anschrift ${f.address}, E-Mail ${f.email}.` },
     { heading: 'Auftragsverarbeiter', body: `${f.company}, das dem Restaurant den Reservierungsdienst bereitstellt und Ihre Daten nur nach Weisung des Restaurants verarbeitet.` },
     {
       heading: 'Erforderliche Angaben',
@@ -249,7 +250,7 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
   it: (f) => [
     { heading: 'Ambito', body: 'Questa informativa riguarda le prenotazioni, la visita al menu e i contatti con il ristorante tramite questo sito.' },
-    { heading: 'Titolare del trattamento', body: `${f.holder}, codice fiscale ${f.taxId}, sede in ${f.address}, email ${f.email}.` },
+    { heading: 'Titolare del trattamento', body: `${f.holder}, ${f.taxLabel ?? 'codice fiscale'} ${f.taxId}, sede in ${f.address}, email ${f.email}.` },
     { heading: 'Responsabile del trattamento', body: `${f.company}, che fornisce al ristorante il servizio di prenotazione e tratta i tuoi dati solo secondo le istruzioni del ristorante.` },
     {
       heading: 'Dati richiesti',
@@ -293,12 +294,18 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
   ],
 };
 
+/** Posición de «Encargado del tratamiento» en todos los idiomas: en la demo el responsable ya es FByte y sobra. */
+const PROCESSOR_SECTION = 2;
+
 export function privacySections(r: Holder, locale: Locale): LegalSection[] {
-  return TEXTS[locale]({
-    holder: r.legalName ?? r.name,
-    taxId: r.taxId ?? '—',
-    address: fullAddress(r) ?? '—',
-    email: r.contactEmail ?? '—',
+  const h = legalHolder(r);
+  const sections = TEXTS[locale]({
+    holder: h.name,
+    taxLabel: h.taxLabel,
+    taxId: h.taxId ?? '—',
+    address: h.address ?? '—',
+    email: h.email ?? '—',
     company: BRAND.company,
   });
+  return h.isFbyte ? sections.filter((_, i) => i !== PROCESSOR_SECTION) : sections;
 }

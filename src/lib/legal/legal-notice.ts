@@ -1,19 +1,20 @@
 import { BRAND } from '@/config/brand';
-import { fullAddress } from '@/lib/public/format';
 import type { PublicRestaurant } from '@/lib/public/restaurant-schema';
+import { legalHolder } from './holder';
 
-type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'taxId' | 'addressLine' | 'postalCode' | 'city' | 'contactEmail' | 'phone'>;
+type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'taxId' | 'addressLine' | 'postalCode' | 'city' | 'contactEmail' | 'phone' | 'isDemo'>;
 
 /** Aviso legal (LSSI-CE) de la mini-web. Plantilla en castellano, pendiente de revisión legal. */
 export function legalNoticeSections(r: Holder): { heading: string; body: string }[] {
-  const holder = r.legalName ?? r.name;
-  const contact = [r.contactEmail, r.phone].filter(Boolean).join(' · ') || 'el del propio restaurante';
-  return [
+  const h = legalHolder(r);
+  const holder = h.name;
+  const contact = [h.email, h.phone].filter(Boolean).join(' · ') || 'el del propio restaurante';
+  const sections = [
     {
       heading: 'Titular de la web',
       body:
         `En cumplimiento de la Ley 34/2002, de servicios de la sociedad de la información y de comercio electrónico (LSSI-CE), ` +
-        `te informamos de que esta web pertenece a ${holder}, con CIF/NIF ${r.taxId ?? '—'} y domicilio en ${fullAddress(r) ?? '—'}. ` +
+        `te informamos de que esta web pertenece a ${holder}, con ${h.taxLabel ?? 'CIF/NIF'} ${h.taxId ?? '—'} y domicilio en ${h.address ?? '—'}. ` +
         `Contacto: ${contact}.`,
     },
     {
@@ -37,4 +38,6 @@ export function legalNoticeSections(r: Holder): { heading: string; body: string 
       body: 'Se aplica la legislación española.',
     },
   ];
+  // En la demo la web ya es de FByte: «FByte presta el servicio técnico a FByte» sobra.
+  return h.isFbyte ? sections.filter((s) => s.heading !== 'Plataforma') : sections;
 }

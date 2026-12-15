@@ -2,9 +2,10 @@ import { BRAND } from '@/config/brand';
 import type { Locale } from '@/lib/i18n/locales';
 import { getMessages } from '@/lib/i18n/messages';
 import type { PublicRestaurant } from '@/lib/public/restaurant-schema';
+import { legalHolder } from './holder';
 import type { LegalSection } from './privacy';
 
-type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'contactEmail'>;
+type Holder = Pick<PublicRestaurant, 'name' | 'legalName' | 'taxId' | 'addressLine' | 'postalCode' | 'city' | 'contactEmail' | 'phone' | 'isDemo'>;
 type Facts = { holder: string; email: string; company: string; product: string; viewMap: string };
 
 /** Título de la política (pie de las páginas públicas, aviso del mapa y la propia página). */
@@ -166,9 +167,10 @@ const TEXTS: Record<Locale, (f: Facts) => LegalSection[]> = {
 };
 
 export function cookieSections(r: Holder, locale: Locale): LegalSection[] {
+  const h = legalHolder(r);
   return TEXTS[locale]({
-    holder: r.legalName ?? r.name,
-    email: r.contactEmail ?? '—',
+    holder: h.name,
+    email: h.email ?? '—',
     company: BRAND.company,
     product: BRAND.productName,
     viewMap: getMessages(locale).viewMap,

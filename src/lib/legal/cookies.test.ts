@@ -41,3 +41,15 @@ describe('política de cookies de la web del restaurante', () => {
     expect(text).toContain('escribe a —.');
   });
 });
+
+describe('cookies de la demo', () => {
+  it('nombra a FByte y su email, no los datos inventados del restaurante', () => {
+    for (const locale of LOCALES) {
+      const text = cookieSections({ ...SAMPLE_RESTAURANT, isDemo: true }, locale).map((s) => s.body).join(' ');
+      expect(text, locale).toContain('FByte Solutions LLC');
+      expect(text, locale).toContain('info@fbytesolutions.com');
+      expect(text, locale).not.toContain('Taberna Pepe SL');
+      expect(text, locale).not.toContain('hola@lataberna.es');
+    }
+  });
+});
