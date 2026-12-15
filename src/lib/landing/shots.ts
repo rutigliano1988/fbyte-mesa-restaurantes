@@ -20,14 +20,14 @@ export const LANDING_SHOTS: readonly LandingShot[] = [
   },
   {
     src: '/landing/carta-movil.webp',
-    alt: 'Carta digital de un restaurante en el móvil, con el menú del día, el filtro de alérgenos y los platos por categorías.',
+    alt: 'Carta digital de un restaurante en el móvil, con los platos por categorías, sus fotos, precios y alérgenos.',
     width: 824,
     height: 1677,
     device: 'mobile',
   },
   {
     src: '/landing/miniweb-movil.webp',
-    alt: 'Mini-web de un restaurante en el móvil, con la foto del local, los botones de reservar y ver la carta y el menú del día.',
+    alt: 'Mini-web de un restaurante en el móvil, con la foto del local, los botones de reservar, ver la carta, cómo llegar y llamar, y quiénes son.',
     width: 824,
     height: 1677,
     device: 'mobile',

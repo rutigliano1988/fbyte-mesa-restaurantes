@@ -26,6 +26,30 @@ async function hideSupportMode(page: Page, email: string): Promise<void> {
   await expect(aviso).toBeHidden();
 }
 
+// Móviles de los clientes de la demo (inventados, pero con forma real): no deben salir en las capturas públicas.
+// Formato del panel (formatPhoneDisplay): '610 00 74 22'; se admiten también pegado y con +34.
+const PHONE_SRC = String.raw`(?:\+34\s?)?[6-9]\d{2}(?: ?\d{2}){3}`;
+
+// En «Online · 610 00 74 22» el número comparte nodo de texto con el « · »: se reescribe el texto para que quede «Online», sin separador colgando.
+async function hidePhones(page: Page): Promise<void> {
+  // Solo se miran nodos de texto sueltos (no aria-label ni texto de filas enteras) y con el número aislado, para no confundir cifras de estadísticas.
+  const restantes = await page.evaluate((src) => {
+    const conSeparador = new RegExp(`\\s*·\\s*${src}`, 'g');
+    const suelto = new RegExp(`(?<![\\d.,+])${src}(?![\\d.,])`, 'g');
+    const visibles: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const texto = n.nodeValue ?? '';
+      const nuevo = texto.replace(conSeparador, '').replace(suelto, '');
+      if (nuevo !== texto) n.nodeValue = nuevo;
+      if (new RegExp(`(?<![\\d.,+])${src}(?![\\d.,])`).test(n.nodeValue ?? '')) visibles.push('(número de teléfono visible)');
+    }
+    return visibles;
+  }, PHONE_SRC);
+  // Si el formato cambia y el número vuelve a salir, que falle en vez de colarse en la portada (no se vuelca el texto al log).
+  expect(restantes).toEqual([]);
+}
+
 test('capturas de la portada', async ({ browser }) => {
   const email = process.env.E2E_ADMIN_EMAIL;
   const password = process.env.E2E_ADMIN_PASSWORD;
@@ -50,21 +74,27 @@ test('capturas de la portada', async ({ browser }) => {
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('En directo: los cambios de otros dispositivos salen solos.')).toBeVisible({ timeout: 30_000 });
   await hideSupportMode(page, email);
+  await hidePhones(page);
   await webp(page, 'panel-reservas', 1280);
   await page.goto(`${panel}/estadisticas`);
   await page.waitForLoadState('networkidle');
   await hideSupportMode(page, email);
+  await hidePhones(page);
   await webp(page, 'panel-estadisticas', 1280);
 
   // Imagen para redes: el panel de reservas a 1200×630.
-  const og = await browser.newContext({ viewport: { width: 1200, height: 630 } });
+  const og = await browser.newContext({ viewport: { width: 1440, height: 756 } });
   const ogPage = await og.newPage();
   await login(ogPage, email, password);
   await ogPage.goto(`${panel}/reservas`);
   await ogPage.waitForLoadState('networkidle');
   await expect(ogPage.getByText('En directo: los cambios de otros dispositivos salen solos.')).toBeVisible({ timeout: 30_000 });
   await hideSupportMode(ogPage, email);
-  await sharp(await ogPage.screenshot()).jpeg({ quality: 82 }).toFile(`${OUT}/og.jpg`);
+  await hidePhones(ogPage);
+  // Encuadre: sin scroll, con cabecera de marca; la primera reserva debe caber entera en el viewport (1440×756, proporción 40:21 como 1200×630).
+  const fila = await ogPage.locator('main li').first().boundingBox();
+  if (!fila || fila.y + fila.height > 756) throw new Error(`La primera reserva no cabe entera en 1440×756 (acaba en y=${Math.round((fila?.y ?? 0) + (fila?.height ?? 0))})`);
+  await sharp(await ogPage.screenshot()).resize(1200, 630).jpeg({ quality: 82 }).toFile(`${OUT}/og.jpg`);
 
   const mobile = await browser.newContext({ ...devices['Pixel 7'] });
   const phone = await mobile.newPage();
