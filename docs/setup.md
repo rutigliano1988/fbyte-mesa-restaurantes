@@ -93,7 +93,7 @@ cp .env.example .env.local   # y rellénalo
 pnpm dev
 ```
 
-Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el puerto 54329) y `pnpm test:e2e` (requiere `.env.local` y un superadmin en `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD`).
+Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el puerto 54329) y `pnpm test:e2e` (requiere `.env.e2e`, con las claves del proyecto de desarrollo; mira el apartado 9.2).
 
 ## 5. Vercel
 1. Importa el repositorio de GitHub.
@@ -104,7 +104,7 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
    - Settings → Functions: comprueba que la región de las funciones es **`fra1` (Fráncfort)**, por RGPD y por latencia con Supabase (`eu-central-1`).
 4. No hay variables nuevas en el Hito 2. Las server actions aceptan cuerpos de hasta 4 MB (`next.config.ts`), por debajo del límite de 4,5 MB de las funciones de Vercel; las fotos llegan ya comprimidas (máx. 2 MB).
 5. La mini-web vive en `/<slug>` y se cachea por restaurante; los cambios del panel se ven al momento. `sitemap.xml` y `robots.txt` usan `NEXT_PUBLIC_SITE_URL`: ponla con la URL de producción.
-6. No hay variables nuevas en el Hito 3. El PNG y el PDF del QR se generan en funciones de Node.js (`sharp` ya viene con Next.js). Los QR apuntan a `NEXT_PUBLIC_SITE_URL/<slug>/menu`: **antes de imprimir QR de verdad, comprueba que esa variable tiene la dirección definitiva** (si después cambias de dominio, los QR impresos dejarán de funcionar; si solo cambia el slug, siguen funcionando).
+6. No hay variables nuevas en el Hito 3. El PNG y el PDF del QR se generan en funciones de Node.js (`sharp` ya viene con Next.js). Los QR apuntan a `NEXT_PUBLIC_SITE_URL/<slug>/menu`: **antes de imprimir QR de verdad, comprueba que esa variable tiene la dirección definitiva** (la dirección antigua redirige a la nueva con la misma ruta —apartado 9.4—, así que los QR impresos siguen funcionando mientras se mantenga esa redirección; si solo cambia el slug, también).
 7. Variables nuevas del Hito 4B (todas se leen al usarlas: el build no las necesita, salvo `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, que se fija al compilar):
    - **Secretos en Production y Preview:** las vistas previas de Vercel se tratan como producción (`VERCEL_ENV`). El secreto fijo de desarrollo de `MANAGE_TOKEN_SECRET` y las claves de prueba de Turnstile solo valen en local y en las pruebas, así que una vista previa **sin secretos reales no genera enlaces de gestión ni muestra Turnstile**. Define `MANAGE_TOKEN_SECRET`, `CRON_SECRET`, las dos claves de Turnstile y `RESERVATIONS_FROM_ADDRESS` en *Production* y en *Preview* (en Preview, con valores propios y, como siempre, la base de datos de desarrollo).
    - `MANAGE_TOKEN_SECRET`: al menos 32 caracteres aleatorios (`openssl rand -base64 48`). Firma los enlaces de los comensales. **Si la cambias, dejan de funcionar todos los enlaces ya enviados** (los emails nuevos salen bien; los antiguos llevan a «No encontramos esta reserva»). No la rotes salvo que se haya filtrado.
@@ -146,3 +146,79 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
    on conflict (restaurant_id) do update set online_enabled = false;
    ```
 2. **Cierre automático de las «En mesa» antiguas.** En la primera ejecución del job (minuto 7 de la hora siguiente a aplicar `20261128000400_emails_tareas.sql`, aunque el código aún no esté desplegado), las reservas «En mesa» (`seated`) del Hito 4A que acabaron hace más de 2 h pasan a «Finalizada» (`completed`) y suman una visita a su cliente. Para ver cuántas son antes: `select restaurant_id, count(*) from public.reservations where status = 'seated' and ends_at < now() - interval '2 hours' group by 1;`.
+
+## 9. Hito 6A: entornos, pruebas E2E, demo y dirección definitiva
+
+### 9.1 Entornos
+
+| Entorno | Dónde corre | Base de datos | Para qué |
+| --- | --- | --- | --- |
+| Local | `pnpm dev` en tu ordenador | La de `.env.local` (normalmente, la de **desarrollo**) | Programar |
+| Pruebas de BD | `pnpm test:db` | PostgreSQL 16 local en el puerto 54329 (`pnpm db:test:start`) | Pruebas de la BD; se borra en cada ejecución |
+| E2E | `pnpm test:e2e` (`next build` + `next start` en el puerto 3100) | Supabase **mesa-restaurantes-desarrollo** (`.env.e2e`) | Los 6 caminos principales en un navegador |
+| Vistas previas | Vercel, entorno *Preview* | Supabase **mesa-restaurantes-desarrollo** | Probar una rama antes de publicarla |
+| Producción | Vercel, entorno *Production* (`mesa.fbytesolutions.com`) | Supabase **mesa-restaurantes** (`mxwrxzahchirzzoexgta`) | Los restaurantes de verdad |
+
+- El proyecto de desarrollo lleva **todas** las migraciones, igual que producción, y nunca datos reales. En su Vault no hay `mesa_site_url`: la tarea horaria no llama a nadie (es lo esperado).
+- Cada migración nueva se aplica **primero en desarrollo** (y se pasan las E2E) y después en producción.
+- Las claves de cada proyecto van solo en su sitio: las de desarrollo en `.env.e2e` / `.env.local` y en Vercel *Preview*; las de producción solo en Vercel *Production*. Nunca en el chat ni en el repositorio.
+
+### 9.2 Pruebas E2E
+
+1. Copia `.env.e2e.example` a `.env.e2e` y rellénalo con las claves del proyecto **de desarrollo** y un `MANAGE_TOKEN_SECRET` inventado de 32+ caracteres. Si pones la dirección de producción, las pruebas se niegan a arrancar.
+2. `pnpm test:e2e` (la primera vez tarda: hace `next build`). Se ejecutan de una en una en Chromium; cada archivo crea su restaurante `e2e-<8 letras>` y sus usuarios `e2e-<8 letras>-…@example.com`, y los borra al acabar. No sale ningún email (sin `RESEND_API_KEY`) y Turnstile usa las claves de prueba de Cloudflare.
+3. Si una prueba se corta a medias y deja datos, bórralos en el proyecto de desarrollo: `delete from public.restaurants where slug like 'e2e-%';` y los usuarios `e2e-%` desde Autenticación → Usuarios.
+4. Después de las E2E, `pnpm build` otra vez si vas a usar `.next` para otra cosa: el build de las E2E apunta al proyecto de desarrollo.
+5. En el contenedor de Claude Code: `NODE_USE_ENV_PROXY=1 pnpm test:e2e` (Node solo usa el proxy con esa variable), con los hosts del proyecto de desarrollo y `challenges.cloudflare.com` permitidos en la red del entorno.
+
+### 9.3 Restaurante de demostración
+
+1. Es «Casa Candela», en `/demo`: datos inventados, aviso en todas sus páginas públicas, fuera de buscadores y del `sitemap.xml`, y fuera de las métricas de `/admin`.
+2. Se crea y se reinicia en `/admin` → «Restaurante de demostración» → «Reiniciar la demo» (o «Crear la demo» la primera vez) → «Sí, reiniciar la demo». Borra la demo entera, **también las reservas que haya hecho la gente**, y la vuelve a crear con reservas de las 8 semanas anteriores y las 2 siguientes a hoy. Quien la reinicia queda como su Administrador (para enseñar el panel con tu cuenta).
+3. Reiníciala antes de cada presentación (las fechas se quedan viejas). Las reservas sembradas no envían emails; las que haga un visitante en la demo sí, como en cualquier restaurante.
+4. Si dice «La dirección /demo la tiene otro restaurante», cámbiale la dirección a ese restaurante (o su dirección antigua, si `demo` la usó antes) y vuelve a intentarlo.
+5. Las fotos están en `src/lib/demo/assets/` (procedencia en `CREDITOS.md`). Para cambiar una: edita `src/lib/demo/photo-sources.ts` y ejecuta `pnpm demo:photos --only <archivo>`.
+6. Capturas de la portada: `SCREENSHOTS_RESET=1 pnpm screenshots` (usa `.env.e2e` y `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`, una cuenta de FByte del proyecto de desarrollo con un email genérico). Mira las capturas antes de subirlas.
+
+### 9.4 Dirección definitiva: `mesa.fbytesolutions.com`
+
+En este orden, el mismo día:
+
+1. **Vercel → Settings → Domains:** añade `mesa.fbytesolutions.com` al proyecto (el DNS de `fbytesolutions.com` ya está en Vercel, así que se configura solo) y espera a que salga «Valid Configuration». Ábrela en el navegador.
+2. **Vercel → Environment Variables (Production):** `NEXT_PUBLIC_SITE_URL=https://mesa.fbytesolutions.com` y vuelve a desplegar (va en el build: sin desplegar no cambia).
+3. **Redirección de la dirección antigua:** sube un `vercel.json` en la raíz con:
+   ```json
+   {
+     "$schema": "https://openapi.vercel.sh/vercel.json",
+     "redirects": [
+       {
+         "source": "/:path*",
+         "has": [{ "type": "host", "value": "fbyte-mesa-restaurantes\\.vercel\\.app" }],
+         "destination": "https://mesa.fbytesolutions.com/:path*",
+         "permanent": true
+       }
+     ]
+   }
+   ```
+   (`permanent: true` = 308, con la misma ruta y los parámetros; las vistas previas tienen otras direcciones y no se redirigen.) Despliega y comprueba que `https://fbyte-mesa-restaurantes.vercel.app/demo/menu?lang=en` acaba en `https://mesa.fbytesolutions.com/demo/menu?lang=en`.
+4. **Supabase (producción) → Vault:** `mesa_site_url` con la dirección nueva, porque la llamada horaria de `pg_net` no sigue redirecciones:
+   ```sql
+   select vault.update_secret((select id from vault.secrets where name = 'mesa_site_url'), 'https://mesa.fbytesolutions.com');
+   ```
+   Comprueba a la hora siguiente que `/api/cron/hourly` responde 200 (en los logs de Vercel).
+5. **Cloudflare → Turnstile:** añade `mesa.fbytesolutions.com` a los dominios del widget (deja la antigua hasta que la redirección lleve un tiempo funcionando).
+6. **Supabase (producción) → Autenticación → URL Configuration:** *Site URL* = `https://mesa.fbytesolutions.com` y en *Redirect URLs* añade `https://mesa.fbytesolutions.com/auth/confirm` (deja la antigua un tiempo).
+7. Prueba: entrar al panel, recuperar la contraseña (el enlace del email lleva la dirección nueva), una reserva online con Turnstile y el enlace de un email antiguo (redirige).
+
+### 9.5 Limpieza de producción antes del piloto
+
+Antes de abrir a restaurantes reales se borran los datos de prueba de producción: el «Restaurante de Prueba» y los usuarios de prueba. La cuenta de FByte se queda.
+
+1. Saca la lista exacta y revísala:
+   ```sql
+   select id, name, slug, status, created_at from public.restaurants order by created_at;
+   select u.id, u.email, p.is_platform_admin, u.created_at
+     from auth.users u join public.profiles p on p.user_id = u.id order by u.created_at;
+   ```
+2. Borra solo los que estén en la lista aprobada (los restaurantes, en cascada con todo lo suyo; después los usuarios, desde Autenticación → Usuarios o con `auth.admin.deleteUser`). Las fotos de esos restaurantes quedan en el bucket `restaurant-media` bajo `<id>/`: bórralas desde Storage.
+3. Comprueba `/admin`: sin restaurantes de prueba y con las métricas a cero (la demo no cuenta).
