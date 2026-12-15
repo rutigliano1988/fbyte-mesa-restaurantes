@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BRAND } from '@/config/brand';
 import { contactLinks, mailtoHref, whatsappHref } from './contact';
 
 describe('enlaces de contacto de la portada', () => {
@@ -26,5 +27,15 @@ describe('enlaces de contacto de la portada', () => {
     expect(contactLinks({ whatsapp: '', email: 'hola@fbytesolutions.com' }).map((l) => l.kind)).toEqual(['email']);
     expect(contactLinks({ whatsapp: '600000000', email: '' }).map((l) => l.kind)).toEqual(['whatsapp']);
     expect(contactLinks({ whatsapp: '', email: '' })).toEqual([]);
+  });
+});
+
+describe('contacto de FByte en la portada', () => {
+  it('WhatsApp al +34 621 328 110 y email a info@fbytesolutions.com', () => {
+    expect(BRAND.contact).toEqual({ whatsapp: '+34 621 328 110', email: 'info@fbytesolutions.com' });
+    expect(contactLinks(BRAND.contact).map((l) => l.href)).toEqual([
+      'https://wa.me/34621328110?text=Hola%2C%20me%20interesa%20Mesa%20para%20mi%20restaurante.',
+      'mailto:info@fbytesolutions.com?subject=Quiero%20saber%20m%C3%A1s%20de%20Mesa',
+    ]);
   });
 });

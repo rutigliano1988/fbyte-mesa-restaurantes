@@ -10,8 +10,8 @@ export const BRAND = {
    * contacto. WhatsApp: el móvil, con o sin +34 (p. ej. '600 000 000').
    */
   contact: {
-    whatsapp: '',
-    email: '',
+    whatsapp: '+34 621 328 110',
+    email: 'info@fbytesolutions.com',
   },
   /**
    * Datos legales de FByte (LSSI) para el aviso legal, la privacidad y las cookies del panel (/legal/…), y titular de las
