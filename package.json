@@ -14,7 +14,8 @@
     "test:e2e": "playwright test --trace off",
     "db:test:start": "bash scripts/test-db.sh start",
     "db:test:stop": "bash scripts/test-db.sh stop",
-    "admin:create": "node --env-file=.env.local --import tsx scripts/create-platform-admin.mts"
+    "admin:create": "node --env-file=.env.local --import tsx scripts/create-platform-admin.mts",
+    "demo:photos": "node --import tsx scripts/demo-photos.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
