@@ -43,5 +43,7 @@ PENDIENTE para cerrar el Hito 6A (sesión nueva con la clave buena):
   2. NODE_USE_ENV_PROXY=1 pnpm test:e2e → 6 passed; 0 restos e2e-% (restaurants y auth.users) en desarrollo.
   3. Cuenta FByte E2E (pnpm admin:create contra desarrollo, email genérico) → E2E_ADMIN_EMAIL/PASSWORD en .env.e2e.
   4. Decisión del usuario sobre el aviso «modo soporte» en las capturas; Task 12 Steps 2-6.
-  5. Task 5 Step 6: fotos reales de la demo (red ya permitida).
+  5. (hecho) Task 5 Step 6: fotos reales; falta que el usuario las mire.
   6. Revisión final de toda la rama (con la lista de Minor de este registro).
+Task 5 Step 6: complete (commit 627fe80) — 15 Unsplash (licencia free, sin Unsplash+) + 2 Pexels + logo; 36 pruebas de src/lib/demo pasan; todas < 400 KB. Revisadas con Read (subagente y controlador: portada, sala-1, sala-3).
+  Para la lista manual (que las mire el usuario): portada lleva un cartelito de mesa «ELITE RESTAURANT» con QR; sala-1 (barra de pintxos) con rótulos parciales de bar y manos; sala-3 terraza de aire americano (logo tenue en la mesa-barrica, expositor «LIVING»); bravas con un móvil al fondo; rabo/gambas/torrija genéricas. grep «kind: 'placeholder'» da 1: es la definición del tipo, no una entrada.
