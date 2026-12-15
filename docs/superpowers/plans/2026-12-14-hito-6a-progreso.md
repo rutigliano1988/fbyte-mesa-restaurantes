@@ -36,3 +36,12 @@ Task 11: complete (commits 41bca66..0f56f68, review clean tras 1 arreglo: el dí
 Task 12 Step 1: complete (commits 0f56f68..5993dbf, review: 1 falso positivo — browser.newContext SÍ hereda baseURL/locale/timezone/proxy de `use`, playwright lib/index.js runBeforeCreateBrowserContext). Steps 2-6 PENDIENTES (clave válida + cuenta FByte E2E).
   PREGUNTA AL USUARIO (plan-mandated): E2E_ADMIN_EMAIL es de FByte, no miembro de la demo → las capturas de reservas/estadísticas/og.jpg saldrían con el email en la cabecera, el título «Modo soporte» y el aviso «Estás viendo este panel como FByte, en modo solo lectura.» (panel/[restaurantId]/layout.tsx:48-53). Opciones: ocultarlos con CSS antes de la captura, o hacer al admin miembro de la demo tras el reinicio.
   Minor T12: sin SCREENSHOTS_RESET reutiliza una demo vieja sin avisar; count() justo tras goto; contextos sin try/finally; log_admin_view escribe auditoría en cada captura.
+Task 13: complete (commits 2722f50..HEAD, review clean; arreglo del controlador «6 caminos» → «5 caminos principales y la prueba de humo»)
+  Minor T13: la tabla de entornos enseña mesa.fbytesolutions.com como producción aunque 9.4 (el paso) está pendiente (texto del plan); pasos de Vault/Turnstile/URL de Supabase sin comprobar en vivo.
+PENDIENTE para cerrar el Hito 6A (sesión nueva con la clave buena):
+  1. Clave secreta válida de desarrollo (variable SUPABASE_SECRET_KEY del entorno; sesión nueva). Comprobar huella ≠ 60b8531a y 200 en /auth/v1/admin/users.
+  2. NODE_USE_ENV_PROXY=1 pnpm test:e2e → 6 passed; 0 restos e2e-% (restaurants y auth.users) en desarrollo.
+  3. Cuenta FByte E2E (pnpm admin:create contra desarrollo, email genérico) → E2E_ADMIN_EMAIL/PASSWORD en .env.e2e.
+  4. Decisión del usuario sobre el aviso «modo soporte» en las capturas; Task 12 Steps 2-6.
+  5. Task 5 Step 6: fotos reales de la demo (red ya permitida).
+  6. Revisión final de toda la rama (con la lista de Minor de este registro).
