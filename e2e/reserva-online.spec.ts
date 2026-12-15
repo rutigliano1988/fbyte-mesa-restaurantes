@@ -1,0 +1,31 @@
+import { devices, expect, test } from '@playwright/test';
+import { createWorld, madridDate, type World } from './support/world';
+
+test.use({ ...devices['Pixel 7'] });
+
+let w: World;
+test.beforeAll(async () => {
+  w = await createWorld();
+});
+test.afterAll(async () => {
+  await w?.cleanup();
+});
+
+test('un cliente reserva desde el móvil y la reserva queda confirmada', async ({ page }) => {
+  const day = madridDate(1);
+  await page.goto(`/${w.slug}/reservar`);
+  await page.getByLabel('Personas').selectOption('2');
+  await page.locator(`[data-date="${day}"]`).click();
+  await expect(page.locator(`[data-date="${day}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('group', { name: 'Cena' }).getByRole('button').first().click();
+  await page.getByLabel('Nombre').fill('Lucía E2E');
+  await page.getByLabel('Email').fill(`${w.prefix}-lucia@example.com`);
+  await page.getByLabel('Teléfono').fill('600123456');
+  await page.getByLabel('He leído la información de privacidad y la acepto.').check();
+  await page.getByRole('button', { name: 'Reservar' }).click();
+  await expect(page.getByText('Reserva confirmada')).toBeVisible();
+
+  const rows = await w.reservations();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ status: 'confirmed', source: 'online', party_size: 2 });
+});
