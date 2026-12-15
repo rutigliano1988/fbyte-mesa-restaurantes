@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locales';
 import { withLang } from './format';
 import { descriptionFor, type PublicRestaurant } from './restaurant-schema';
@@ -30,3 +31,8 @@ export const OG_LOCALE: Record<Locale, string> = {
   de: 'de_DE',
   it: 'it_IT',
 };
+
+/** La demo no es un restaurante de verdad: ni se indexa ni se siguen sus enlaces. */
+export function demoRobots(r: Pick<PublicRestaurant, 'isDemo'>): Metadata['robots'] {
+  return r.isDemo ? { index: false, follow: false } : undefined;
+}

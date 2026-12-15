@@ -66,6 +66,8 @@ export type PublicMessages = {
   dishPhotoAlt: (dish: string) => string;
   enlargePhoto: (dish: string) => string;
   closePhoto: string;
+  /** Hito 6A: aviso en todas las páginas públicas del restaurante de demostración. */
+  demoBanner: string;
 };
 
 const es: PublicMessages = {
@@ -152,6 +154,7 @@ const es: PublicMessages = {
   dishPhotoAlt: (dish) => `Foto de ${dish}`,
   enlargePhoto: (dish) => `Ampliar la foto de ${dish}`,
   closePhoto: 'Cerrar',
+  demoBanner: 'Restaurante de demostración: los datos son inventados.',
 };
 
 const en: PublicMessages = {
@@ -238,6 +241,7 @@ const en: PublicMessages = {
   dishPhotoAlt: (dish) => `Photo of ${dish}`,
   enlargePhoto: (dish) => `Enlarge the photo of ${dish}`,
   closePhoto: 'Close',
+  demoBanner: 'Demo restaurant: all the data is made up.',
 };
 
 const ca: PublicMessages = {
@@ -324,6 +328,7 @@ const ca: PublicMessages = {
   dishPhotoAlt: (dish) => `Foto de ${dish}`,
   enlargePhoto: (dish) => `Amplia la foto de ${dish}`,
   closePhoto: 'Tanca',
+  demoBanner: 'Restaurant de demostració: les dades són inventades.',
 };
 
 const fr: PublicMessages = {
@@ -410,6 +415,7 @@ const fr: PublicMessages = {
   dishPhotoAlt: (dish) => `Photo de ${dish}`,
   enlargePhoto: (dish) => `Agrandir la photo de ${dish}`,
   closePhoto: 'Fermer',
+  demoBanner: 'Restaurant de démonstration : les données sont fictives.',
 };
 
 const de: PublicMessages = {
@@ -500,6 +506,7 @@ const de: PublicMessages = {
   dishPhotoAlt: (dish) => `Foto von ${dish}`,
   enlargePhoto: (dish) => `Foto von ${dish} vergrößern`,
   closePhoto: 'Schließen',
+  demoBanner: 'Demo-Restaurant: Alle Daten sind erfunden.',
 };
 
 const it: PublicMessages = {
@@ -586,6 +593,7 @@ const it: PublicMessages = {
   dishPhotoAlt: (dish) => `Foto di ${dish}`,
   enlargePhoto: (dish) => `Ingrandisci la foto di ${dish}`,
   closePhoto: 'Chiudi',
+  demoBanner: 'Ristorante dimostrativo: i dati sono inventati.',
 };
 
 export const MESSAGES: Record<Locale, PublicMessages> = { es, en, ca, fr, de, it };

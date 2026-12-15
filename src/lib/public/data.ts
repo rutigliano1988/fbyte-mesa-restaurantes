@@ -13,7 +13,7 @@ import { PUBLIC_ALL_TAG, publicRestaurantTag } from './tags';
 /** Una hora como red de seguridad; lo normal es que las acciones del panel invaliden al momento. */
 const REVALIDATE_SECONDS = 3600;
 /** Versión de la forma de los datos cacheados: súbela si cambia lo que devuelven las funciones públicas. */
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 
 /** Mini-web por dirección pública. Cacheada por slug; React cache() evita repetirla entre generateMetadata y la página. */
 export const getPublicRestaurant = cache(async (rawSlug: string): Promise<PublicLookup> => {

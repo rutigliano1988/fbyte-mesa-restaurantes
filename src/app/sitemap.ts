@@ -18,6 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
   ]);
   return [
+    // La portada (página de venta) sí se indexa.
+    { url: `${site}/`, changeFrequency: 'monthly' as const, priority: 1 },
     ...restaurants.map((r) => ({
       url: `${site}/${r.slug}`,
       lastModified: r.updatedAt,

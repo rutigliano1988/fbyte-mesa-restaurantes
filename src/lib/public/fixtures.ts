@@ -23,6 +23,7 @@ export const SAMPLE_RESTAURANT: PublicRestaurant = {
   coverPath: '11111111-1111-4111-8111-111111111111/cover-b.webp',
   legalName: 'Taberna Pepe SL',
   taxId: 'B12345674',
+  isDemo: false,
   descriptions: { es: 'Cocina de mercado en el centro.', en: 'Market cuisine downtown.' },
   photos: ['11111111-1111-4111-8111-111111111111/gallery/c.webp'],
   services: [
