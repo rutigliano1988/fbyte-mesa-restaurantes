@@ -155,7 +155,7 @@ Pruebas: `pnpm test` (unitarias y de BD; la BD de pruebas se levanta sola en el 
 | --- | --- | --- | --- |
 | Local | `pnpm dev` en tu ordenador | La de `.env.local` (normalmente, la de **desarrollo**) | Programar |
 | Pruebas de BD | `pnpm test:db` | PostgreSQL 16 local en el puerto 54329 (`pnpm db:test:start`) | Pruebas de la BD; se borra en cada ejecución |
-| E2E | `pnpm test:e2e` (`next build` + `next start` en el puerto 3100) | Supabase **mesa-restaurantes-desarrollo** (`.env.e2e`) | Los 6 caminos principales en un navegador |
+| E2E | `pnpm test:e2e` (`next build` + `next start` en el puerto 3100) | Supabase **mesa-restaurantes-desarrollo** (`.env.e2e`) | Los 5 caminos principales y la prueba de humo, en un navegador |
 | Vistas previas | Vercel, entorno *Preview* | Supabase **mesa-restaurantes-desarrollo** | Probar una rama antes de publicarla |
 | Producción | Vercel, entorno *Production* (`mesa.fbytesolutions.com`) | Supabase **mesa-restaurantes** (`mxwrxzahchirzzoexgta`) | Los restaurantes de verdad |
 
