@@ -66,7 +66,7 @@ describe('portada', () => {
   it('capturas: la sección «Así se ve» con cada captura y su texto alternativo', () => {
     const html = render();
     expect(html).toContain('Así se ve');
-    for (const alt of ['Panel de Mesa: las reservas del día', 'Carta digital de un restaurante en el móvil']) {
+    for (const alt of [`Panel de ${BRAND.productName}: las reservas del día`, 'Carta digital de un restaurante en el móvil']) {
       expect(html).toMatch(new RegExp(`<img [^>]*alt="${alt}`));
     }
     expect(html.match(/<figure/g)).toHaveLength(4);

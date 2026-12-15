@@ -1,6 +1,6 @@
 import { BRAND } from '@/config/brand';
 
-/** Todos los textos de la portada (página de venta). Sin precios, sin cifras inventadas, sin promesas que Mesa no cumpla. */
+/** Todos los textos de la portada (página de venta). Sin precios, sin cifras inventadas, sin promesas que el producto no cumpla. */
 export const LANDING = {
   title: `${BRAND.productName} · Reservas, carta digital y la web de tu restaurante`,
   description:
@@ -13,7 +13,7 @@ export const LANDING = {
     login: 'Entrar al panel',
   },
   features: {
-    title: 'Lo que hace Mesa',
+    title: `Lo que hace ${BRAND.productName}`,
     items: [
       { title: 'Tu mini-web', text: 'Una página para tu restaurante con fotos, horario, mapa y contacto. En varios idiomas y preparada para Google.' },
       { title: 'Carta digital con QR', text: 'Tus platos con precios, fotos y los 14 alérgenos, en varios idiomas. La cambias desde el móvil y el QR de las mesas sigue valiendo.' },
@@ -27,7 +27,7 @@ export const LANDING = {
   steps: {
     title: 'Cómo empezar',
     items: [
-      { title: 'Hablamos', text: 'Nos cuentas cómo funciona tu restaurante y te enseñamos Mesa con la demo.' },
+      { title: 'Hablamos', text: `Nos cuentas cómo funciona tu restaurante y te enseñamos ${BRAND.productName} con la demo.` },
       { title: 'Lo dejamos listo', text: 'Cargamos contigo tu carta, tu horario y tus mesas.' },
       { title: 'Empiezas a recibir reservas', text: 'Pones el QR en las mesas y el enlace en Google y en tus redes. Y a funcionar.' },
     ],

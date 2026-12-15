@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BRAND } from '@/config/brand';
 import { buttonClass } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DEMO_RESTAURANT, DEMO_SLUG, DEMO_TIMEZONE } from '@/lib/demo/content';
@@ -20,7 +21,7 @@ export function DemoCard({ demo }: { demo: { id: string; createdAt: string } | n
     <Card>
       <h2 className="text-xl font-extrabold">Restaurante de demostración</h2>
       <p className="mt-1 text-muted">
-        {DEMO_RESTAURANT.name}, en <span className="font-mono">/{DEMO_SLUG}</span>. Sirve para enseñar Mesa: los datos son inventados.
+        {DEMO_RESTAURANT.name}, en <span className="font-mono">/{DEMO_SLUG}</span>. Sirve para enseñar {BRAND.productName}: los datos son inventados.
       </p>
       {demo ? (
         <>

@@ -1,17 +1,19 @@
+import { BRAND } from '@/config/brand';
+
 /** Capturas de la portada (en public/landing/). Las rellena `pnpm screenshots` (Tarea 12); vacío = sin sección. */
 export type LandingShot = { src: string; alt: string; width: number; height: number; device: 'desktop' | 'mobile' };
 
 export const LANDING_SHOTS: readonly LandingShot[] = [
   {
     src: '/landing/panel-reservas.webp',
-    alt: 'Panel de Mesa: las reservas del día de Casa Candela, con la hora, las personas y la mesa de cada una.',
+    alt: `Panel de ${BRAND.productName}: las reservas del día de Casa Candela, con la hora, las personas y la mesa de cada una.`,
     width: 1280,
     height: 800,
     device: 'desktop',
   },
   {
     src: '/landing/panel-estadisticas.webp',
-    alt: 'Panel de Mesa: estadísticas de reservas, comensales, ocupación, cancelaciones y no-shows de los últimos 30 días.',
+    alt: `Panel de ${BRAND.productName}: estadísticas de reservas, comensales, ocupación, cancelaciones y no-shows de los últimos 30 días.`,
     width: 1280,
     height: 800,
     device: 'desktop',
