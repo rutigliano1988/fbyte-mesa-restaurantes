@@ -25,6 +25,8 @@ test('un cliente reserva desde el móvil y la reserva queda confirmada', async (
   await page.getByLabel('Email').fill(`${w.prefix}-lucia@example.com`);
   await page.getByLabel('Teléfono').fill('600123456');
   await page.getByLabel('He leído la información de privacidad y la acepto.').check();
+  // Turnstile tarda un poco en dar su token: sin él, «Reservar» responde que no ha podido comprobar que no eres un robot.
+  await expect(page.locator('[name="cf-turnstile-response"]')).not.toHaveValue('');
   await page.getByRole('button', { name: 'Reservar' }).click();
   await expect(page.getByText('Reserva confirmada')).toBeVisible();
 
