@@ -15,8 +15,11 @@ test('un cliente reserva desde el móvil y la reserva queda confirmada', async (
   const day = madridDate(1);
   await page.goto(`/${w.slug}/reservar`);
   await page.getByLabel('Personas').selectOption('2');
-  await page.locator(`[data-date="${day}"]`).click();
-  await expect(page.locator(`[data-date="${day}"]`)).toHaveAttribute('aria-pressed', 'true');
+  const cell = page.locator(`[data-date="${day}"]`);
+  // El calendario abre en el mes de hoy: si mañana cae en el mes siguiente, hay que pasar de mes.
+  if (!(await cell.isVisible())) await page.getByRole('button', { name: 'Mes siguiente' }).click();
+  await cell.click();
+  await expect(cell).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('group', { name: 'Cena' }).getByRole('button').first().click();
   await page.getByLabel('Nombre').fill('Lucía E2E');
   await page.getByLabel('Email').fill(`${w.prefix}-lucia@example.com`);
