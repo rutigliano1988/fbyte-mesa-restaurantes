@@ -11,6 +11,21 @@ async function webp(page: Page, name: string, width: number): Promise<void> {
   await sharp(png).resize({ width }).webp({ quality: 80 }).toFile(`${OUT}/${name}.webp`);
 }
 
+// El admin de FByte entra al panel en modo soporte (solo lectura): se ocultan la etiqueta, su email y el aviso para que no salgan en las capturas públicas.
+// Si no hay modo soporte (p. ej. con una cuenta miembro), los elementos no existen y no hace nada.
+async function hideSupportMode(page: Page, email: string): Promise<void> {
+  const ocultar = (els: Element[]) => els.forEach((el) => ((el as HTMLElement).style.visibility = 'hidden'));
+  // Con visibility hidden la cabecera no se descoloca.
+  await page.getByText('Modo soporte', { exact: true }).evaluateAll(ocultar);
+  await page.getByText(email, { exact: true }).evaluateAll(ocultar);
+  // El aviso se quita entero con su contenedor, para no dejar hueco; el ancestro más alto sin <main> nunca arrastra la página.
+  const aviso = page.getByText('en modo solo lectura');
+  await aviso.locator('xpath=ancestor::div[not(.//main)][last()]').evaluateAll((els) => els.forEach((el) => el.remove()));
+  await expect(page.getByText('Modo soporte', { exact: true })).toBeHidden();
+  await expect(page.getByText(email, { exact: true })).toBeHidden();
+  await expect(aviso).toBeHidden();
+}
+
 test('capturas de la portada', async ({ browser }) => {
   const email = process.env.E2E_ADMIN_EMAIL;
   const password = process.env.E2E_ADMIN_PASSWORD;
@@ -33,9 +48,11 @@ test('capturas de la portada', async ({ browser }) => {
 
   await page.goto(`${panel}/reservas`);
   await page.waitForLoadState('networkidle');
+  await hideSupportMode(page, email);
   await webp(page, 'panel-reservas', 1280);
   await page.goto(`${panel}/estadisticas`);
   await page.waitForLoadState('networkidle');
+  await hideSupportMode(page, email);
   await webp(page, 'panel-estadisticas', 1280);
 
   // Imagen para redes: el panel de reservas a 1200×630.
@@ -44,6 +61,7 @@ test('capturas de la portada', async ({ browser }) => {
   await login(ogPage, email, password);
   await ogPage.goto(`${panel}/reservas`);
   await ogPage.waitForLoadState('networkidle');
+  await hideSupportMode(ogPage, email);
   await sharp(await ogPage.screenshot()).jpeg({ quality: 82 }).toFile(`${OUT}/og.jpg`);
 
   const mobile = await browser.newContext({ ...devices['Pixel 7'] });
