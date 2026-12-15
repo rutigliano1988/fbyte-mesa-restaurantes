@@ -28,3 +28,6 @@ Prerrequisitos T10 (2026-12-15):
   - Cuenta FByte E2E: la creo yo con pnpm admin:create cuando haya clave secreta (email genérico, contraseña aleatoria a .env.e2e sin mostrarla).
   - Pendiente usuario: renombrar producción (mxwrxzahchirzzoexgta) a «mesa-restaurantes»; variables Preview en Vercel.
   Huella sha256 (8) de SUPABASE_SECRET_KEY rechazada (401) en esta sesión: 60b8531a — si al reanudar la huella es la misma, la variable no se ha recargado.
+Reanudación (2026-12-15, sesión 2): SUPABASE_SECRET_KEY sigue con la huella 60b8531a y sigue dando 401 contra desarrollo (la variable no se ha cambiado; una sesión nueva coge el valor nuevo). .env.e2e rehecho (URL, publishable, MANAGE_TOKEN_SECRET nuevo).
+Task 10: complete (commits b55c4a3..f115403, review clean) — humo 1 passed y bloqueo de producción comprobados; world.ts/panel.ts solo con typecheck+lint (falta clave válida).
+  Minor T10: cleanup() ignora el error del delete de restaurants; createWorld sin rollback si falla tras createUser (usuario huérfano); update de profiles.is_platform_admin sin comprobar filas; `?? []` en reservations().
