@@ -52,11 +52,32 @@ export async function resetDemo(
     return { ok: false, code: 'UPLOAD_FAILED' };
   }
 
-  const result = await deps.resetRpc(data, input.adminId);
+  let result: Awaited<ReturnType<DemoResetDeps['resetRpc']>>;
+  try {
+    result = await deps.resetRpc(data, input.adminId);
+  } catch {
+    result = { ok: false, code: 'RPC_THROWN' };
+  }
+
+  let restaurantId = result.ok ? result.id : input.restaurantId;
   if (!result.ok) {
     console.error('[admin.demo]', result.code);
-    await quietRemove(deps, uploaded);
-    return { ok: false, code: result.code === 'DEMO_SLUG_TAKEN' ? 'DEMO_SLUG_TAKEN' : 'FAILED' };
+    if (result.code === 'DEMO_SLUG_TAKEN') {
+      await quietRemove(deps, uploaded);
+      return { ok: false, code: 'DEMO_SLUG_TAKEN' };
+    }
+    // La respuesta pudo perderse después de confirmarse la transacción: si la demo actual ya es la nueva, vale.
+    let committed = false;
+    try {
+      committed = (await deps.currentDemoId()) === input.restaurantId;
+    } catch {
+      console.error('[admin.demo]', 'CHECK_FAILED');
+    }
+    if (!committed) {
+      await quietRemove(deps, uploaded);
+      return { ok: false, code: 'FAILED' };
+    }
+    restaurantId = input.restaurantId;
   }
 
   if (previous && previous !== input.restaurantId) {
@@ -66,5 +87,5 @@ export async function resetDemo(
       console.error('[admin.demo] limpieza', 'CLEANUP_FAILED');
     }
   }
-  return { ok: true, restaurantId: result.id };
+  return { ok: true, restaurantId };
 }

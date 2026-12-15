@@ -78,6 +78,51 @@ describe('reinicio de la demo', () => {
     expect(log).toHaveBeenCalledWith('[admin.demo]', '23P01');
   });
 
+  it('si la función lanza una excepción, borra las fotos nuevas y devuelve FAILED sin que se escape', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { deps, removed } = fakeDeps({
+      resetRpc: vi.fn(async () => {
+        throw new Error('red caída');
+      }),
+    });
+    expect(await resetDemo(input, deps)).toEqual({ ok: false, code: 'FAILED' });
+    expect(removed).toHaveLength(1);
+    expect(removed[0].every((p) => p.startsWith(`${NEW}/`))).toBe(true);
+    expect(deps.listFolder).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('[admin.demo]', 'RPC_THROWN');
+  });
+
+  it('si la función falla pero la BD ya tiene la demo nueva (se confirmó y se perdió la respuesta), conserva las fotos y limpia la anterior', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ids = [OLD, NEW];
+    const { deps, removed } = fakeDeps({
+      currentDemoId: vi.fn(async () => ids.shift() ?? NEW),
+      resetRpc: vi.fn(async () => ({ ok: false as const, code: 'FETCH_ERROR' })),
+    });
+    expect(await resetDemo(input, deps)).toEqual({ ok: true, restaurantId: NEW });
+    expect(deps.listFolder).toHaveBeenCalledWith(OLD);
+    expect(removed).toHaveLength(1);
+    expect(removed[0].every((p) => p.startsWith(`${OLD}/`))).toBe(true);
+    expect(log).toHaveBeenCalledWith('[admin.demo]', 'FETCH_ERROR');
+  });
+
+  it('si la función falla y no se puede consultar la demo actual, borra las fotos nuevas y devuelve FAILED', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let n = 0;
+    const { deps, removed } = fakeDeps({
+      currentDemoId: vi.fn(async () => {
+        n += 1;
+        if (n > 1) throw new Error('BD caída');
+        return OLD;
+      }),
+      resetRpc: vi.fn(async () => ({ ok: false as const, code: '08006' })),
+    });
+    expect(await resetDemo(input, deps)).toEqual({ ok: false, code: 'FAILED' });
+    expect(removed).toHaveLength(1);
+    expect(removed[0].every((p) => p.startsWith(`${NEW}/`))).toBe(true);
+    expect(deps.listFolder).not.toHaveBeenCalled();
+  });
+
   it('si falla la limpieza de la demo anterior, la demo nueva vale igual (solo se registra)', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { deps } = fakeDeps({
