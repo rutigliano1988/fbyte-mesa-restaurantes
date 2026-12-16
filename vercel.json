@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "fbyte-mesa-restaurantes\\.vercel\\.app" }],
+      "destination": "https://mesa.fbytesolutions.com/:path*",
+      "permanent": true
+    }
+  ]
+}
