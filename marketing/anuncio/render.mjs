@@ -1,0 +1,11 @@
+import {bundle} from '@remotion/bundler';
+import {renderMedia, selectComposition} from '@remotion/renderer';
+import path from 'path';
+const [,, id, a, b, out, conc = '4', serve] = process.argv;
+const exe = process.env.CHROME_PATH;
+const serveUrl = serve ?? await bundle({entryPoint: path.resolve('src/Root.tsx'), outDir: path.resolve('.bundle')});
+if (id === 'bundle') process.exit(0);
+const composition = await selectComposition({serveUrl, id, browserExecutable: exe});
+const t = Date.now();
+await renderMedia({serveUrl, composition, codec: 'h264', crf: 16, pixelFormat: 'yuv420p', imageFormat: 'jpeg', jpegQuality: 95, muted: true, frameRange: [+a, +b], outputLocation: out, concurrency: +conc, browserExecutable: exe, x264Preset: 'medium', colorSpace: 'bt709'});
+console.log(id, a, b, ((Date.now() - t) / 1000).toFixed(1) + 's');

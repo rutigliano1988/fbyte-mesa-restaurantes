@@ -1,0 +1,10 @@
+import {bundle} from '@remotion/bundler';
+import {openBrowser, renderStill, selectComposition} from '@remotion/renderer';
+import path from 'path';
+const [,, id, frames, out, scale = '0.4'] = process.argv;
+const exe = process.env.CHROME_PATH;
+const serveUrl = await bundle({entryPoint: path.resolve('src/Root.tsx'), outDir: path.resolve(`.b-${id}`)});
+const b = await openBrowser('chrome', {browserExecutable: exe});
+const composition = await selectComposition({serveUrl, id, puppeteerInstance: b, browserExecutable: exe});
+for (const f of frames.split(',')) await renderStill({serveUrl, composition, frame: +f, output: `${out}/${id}-${f.padStart(4,'0')}.png`, scale: +scale, puppeteerInstance: b, browserExecutable: exe});
+await b.close({silent: true});

@@ -1,0 +1,10 @@
+node_modules/
+.bundle/
+.b-*/
+out/
+final/
+public/audio.wav
+# La grabación suelta de la voz no se sube: el repositorio es público.
+voz/
+*.mp3
+*.wav
