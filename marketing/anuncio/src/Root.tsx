@@ -4,6 +4,7 @@ import {C, FPS, S, TOTAL} from './config';
 import {FmtProvider, LAY, ease, type Fmt} from './lib';
 import {Book, End, Hook, Menu, Panel, Web} from './scenes';
 import {QR} from './qr';
+import {Sabado} from './sabado';
 
 const Bg: React.FC<{fmt: Fmt}> = ({fmt}) => {
   const f = useCurrentFrame();
@@ -49,6 +50,7 @@ const Root: React.FC = () => (
     {(['v', 's', 'h'] as Fmt[]).flatMap((fmt) => (['a', 'b'] as const).map((hook) => (
       <Composition key={fmt + hook} id={`mesa-${fmt}-${hook}`} component={Ad} durationInFrames={TOTAL} fps={FPS} width={LAY[fmt].W} height={LAY[fmt].H} defaultProps={{fmt, hook}} />
     )))}
+    <Composition id="sabado-noche" component={Sabado} durationInFrames={TOTAL} fps={FPS} width={LAY.v.W} height={LAY.v.H} />
   </>
 );
 registerRoot(Root);

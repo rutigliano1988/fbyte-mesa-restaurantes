@@ -156,7 +156,7 @@ const PanelBar: React.FC = () => (
 const RH = 132;
 const LAURA: R = {t: '21:30', n: 'Laura Gómez', p: 4, m: 'S6', src: 'Online'};
 export const ARR = [FLY + 44, 588, 634];
-export const Book: React.FC = () => {
+export const Book: React.FC<{second?: string[]}> = ({second}) => {
   const f = useCurrentFrame();
   const [a, b] = S.book;
   const inn = pop(f, a - 4, 16);
@@ -172,7 +172,8 @@ export const Book: React.FC = () => {
   const rowY = rowsTop + 2 * RH;
   return (
     <Camera from={a} to={b}>
-      <Headline out={b} tag={T.tagBook} tagAt={a + 2} blocks={[{lines: T.book, at: a + 6}]} />
+      <Headline out={second ? FLY + 14 : b} tag={T.tagBook} tagAt={a + 2} blocks={[{lines: T.book, at: a + 6}]} />
+      {second && f > FLY + 14 && <Headline out={b} tag="Tu panel" tagAt={FLY + 16} blocks={[{lines: second, at: FLY + 18}]} />}
       <Stage dy={useFmt() === 'v' ? -60 : useFmt() === 's' ? -20 : 0}>
         {f < FLY + 24 && (
           <div style={{transform: `translate(${-out * 260}px, ${(1 - inn) * 1100 + out * 1350 + drift(f)}px) rotate(${-out * 7}deg)`}}>
@@ -229,7 +230,7 @@ const Roll: React.FC<{at: number; a: string; b: string; size: number}> = ({at, a
     </span>
   );
 };
-export const Menu: React.FC<{qr: string}> = ({qr}) => {
+export const Menu: React.FC<{qr: string; title?: string[]}> = ({qr, title}) => {
   const f = useCurrentFrame();
   const [a, b] = S.menu;
   const fmt = useFmt();
@@ -243,7 +244,7 @@ export const Menu: React.FC<{qr: string}> = ({qr}) => {
   const flash = interpolate(f, [M.scan + 16, M.scan + 20, M.scan + 34], [0, 1, 0], cl);
   return (
     <Camera from={a} to={b}>
-      <Headline out={b} tag={T.tagMenu} tagAt={a + 2} blocks={[{lines: T.menu1, at: a + 6}, {lines: fmt === 'h' ? ['El QR sigue', 'valiendo.'] : T.menu2, at: M.flip + 12, color: C.navy}]} />
+      <Headline out={b} tag={T.tagMenu} tagAt={a + 2} blocks={title ? [{lines: title, at: a + 6}] : [{lines: T.menu1, at: a + 6}, {lines: fmt === 'h' ? ['El QR sigue', 'valiendo.'] : T.menu2, at: M.flip + 12, color: C.navy}]} />
       <Stage dy={useFmt() === 'v' ? 20 : 0}>
         <div style={{transform: `translateY(${x * 1200}px)`}}>
           <At w={520} x={mix(0, -312, mv)} y={mix(20, 0, mv) + drift(f)} s={q * mix(1, 0.62, mv)} r={mix(0, -5, mv)}>
@@ -257,7 +258,7 @@ export const Menu: React.FC<{qr: string}> = ({qr}) => {
               </div>
             </div>
           </At>
-          <div style={{transform: `translateY(${(1 - ph) * 1250 + drift(f, 4, 55)}px)`}}>
+          <div style={{transform: `translateY(${(1 - ph) * (title ? 1400 : 1250) + drift(f, 4, 55)}px)`}}>
             <At w={600} x={210} s={0.94} z={5}>
               <Phone>
                 <div style={{color: '#171717'}}>
@@ -352,15 +353,16 @@ const FULL: R[] = [
   {...LAURA, seated: true}, {t: '22:00', n: 'Marta Ruiz', p: 6, m: 'T2', src: 'Online'}, {t: '22:30', n: 'Dani Soler', p: 2, m: 'S1', src: 'Online'},
 ];
 export const ROWS5 = [1352, 1360, 1368, 1376, 1384];
-export const Panel: React.FC = () => {
+export const Panel: React.FC<{title?: string[]}> = ({title}) => {
   const f = useCurrentFrame();
   const [a, b] = S.panel;
   const inn = pop(f, a - 4, 17);
   const x = leave(f, b - 16, 16);
+  const fmt = useFmt();
   const zoom = mix(1.1, 1, ease(f, a, a + 70));
   return (
     <Camera from={a} to={b}>
-      <Headline out={b} tag={T.tagPanel} tagAt={a + 2} blocks={[{lines: T.panel1, at: a + 6}, {lines: useFmt() === 's' ? T.panel2 : ['Sin comisiones', 'por reserva.'], at: 1424, color: C.navy}]} />
+      <Headline out={b} tag={T.tagPanel} tagAt={a + 2} blocks={title ? [{lines: title, at: a + 6}] : [{lines: T.panel1, at: a + 6}, {lines: fmt === 's' ? T.panel2 : ['Sin comisiones', 'por reserva.'], at: 1424, color: C.navy}]} />
       <Stage dy={useFmt() === 'v' ? 116 : 0}>
         <div style={{transform: `translateY(${(1 - inn) * 1000 + x * 1100 + drift(f, 4, 60)}px) scale(${zoom})`}}>
           <At w={960}>

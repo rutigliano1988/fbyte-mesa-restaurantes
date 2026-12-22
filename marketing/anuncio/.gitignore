@@ -4,6 +4,8 @@ node_modules/
 out/
 final/
 public/audio.wav
+# Los planos de «Sábado noche» pesan casi 40 MB; están en ElevenLabs (ver README).
+public/plano-*.mp4
 # La grabación suelta de la voz no se sube: el repositorio es público.
 voz/
 *.mp3
